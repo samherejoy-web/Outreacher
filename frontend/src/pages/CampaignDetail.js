@@ -258,6 +258,11 @@ const CampaignDetail = () => {
                           <h4 className="font-semibold">
                             {recipient.first_name} {recipient.last_name}
                           </h4>
+                          {recipient.email && (
+                            <p className="text-sm text-blue-600 mb-1">
+                              📧 {recipient.email}
+                            </p>
+                          )}
                           <p className="text-sm text-gray-600">
                             {recipient.job_title && `${recipient.job_title} • `}
                             {recipient.company_domain}
@@ -272,7 +277,24 @@ const CampaignDetail = () => {
                         </Badge>
                       </div>
 
-                      {recipient.email_draft && (
+                      {recipient.email_subject && (
+                        <div className="mt-3 p-4 bg-gray-50 rounded-lg">
+                          <p className="text-sm font-medium mb-1">Subject:</p>
+                          <p className="text-sm font-semibold text-gray-800 mb-3">{recipient.email_subject}</p>
+                          
+                          <p className="text-sm font-medium mb-1">Email Body:</p>
+                          <pre className="text-sm whitespace-pre-wrap text-gray-700">{recipient.email_body || recipient.email_draft}</pre>
+                          
+                          {recipient.gmail_draft_id && (
+                            <div className="mt-3 flex items-center text-xs text-green-600">
+                              <CheckCircle className="h-3 w-3 mr-1" />
+                              Gmail draft created
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      
+                      {!recipient.email_subject && recipient.email_draft && (
                         <div className="mt-3 p-4 bg-gray-50 rounded-lg">
                           <p className="text-sm font-medium mb-2">Generated Email:</p>
                           <pre className="text-sm whitespace-pre-wrap text-gray-700">{recipient.email_draft}</pre>
