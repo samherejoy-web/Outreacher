@@ -259,7 +259,7 @@ class AdminEndpointTester:
         seo_data = {
             "meta_title": "OutreachHub - Test Title",
             "meta_description": "Test description for OutreachHub platform",
-            "meta_keywords": "email, outreach, automation, test",
+            "meta_keywords": ["email", "outreach", "automation", "test"],
             "og_image": "https://example.com/test-image.jpg"
         }
         
