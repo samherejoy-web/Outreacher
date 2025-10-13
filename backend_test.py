@@ -69,7 +69,10 @@ class OutreachHubTester:
             "campaigns": {"passed": 0, "failed": 0, "details": []},
             "integrations": {"passed": 0, "failed": 0, "details": []},
             "redis_worker": {"passed": 0, "failed": 0, "details": []},
-            "admin_endpoints": {"passed": 0, "failed": 0, "details": []}
+            "admin_endpoints": {"passed": 0, "failed": 0, "details": []},
+            "csv_upload": {"passed": 0, "failed": 0, "details": []},
+            "email_generation": {"passed": 0, "failed": 0, "details": []},
+            "gmail_integration": {"passed": 0, "failed": 0, "details": []}
         }
         
         # Admin credentials
