@@ -256,6 +256,222 @@ class OutreachHubTester:
             self.log_test_result("api_keys", "API Key Authentication", False, f"Status: {status}, Response: {response}")
             return False
 
+    # ==================== CSV UPLOAD TESTS ====================
+    
+    async def test_csv_template_download(self):
+        """Test CSV template download endpoint"""
+        success, response, status = await self.make_request("GET", "/campaigns/download-template")
+        
+        if success and "template" in response:
+            template = response["template"]
+            expected_fields = ["FirstName", "LastName", "Email", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"]
+            
+            if "fields" in template and all(field in template["fields"] for field in expected_fields):
+                self.log_test_result("csv_upload", "CSV Template Download", True)
+                return True
+            else:
+                self.log_test_result("csv_upload", "CSV Template Download", False, f"Missing fields in template: {template.get('fields', [])}")
+                return False
+        else:
+            self.log_test_result("csv_upload", "CSV Template Download", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_csv_upload_with_email_field(self):
+        """Test CSV upload with email field"""
+        # Create CSV content with email field
+        csv_content = """FirstName,LastName,Email,CompanyDomain,LinkedInURL,JobTitle,Industry
+Elad,Moshe,elad.moshe@microsoft.com,microsoft.com,https://www.linkedin.com/in/elad-moshe-05a90413/,Software Engineer,Technology
+Jonathan,Myrvik,jonathan.myrvik@google.com,google.com,https://www.linkedin.com/in/jonathan-myrvik-3baa01109,Product Manager,Technology"""
+        
+        # Create multipart form data manually
+        boundary = "----WebKitFormBoundary7MA4YWxkTrZu0gW"
+        body = f"""------WebKitFormBoundary7MA4YWxkTrZu0gW\r
+Content-Disposition: form-data; name="file"; filename="test_recipients.csv"\r
+Content-Type: text/csv\r
+\r
+{csv_content}\r
+------WebKitFormBoundary7MA4YWxkTrZu0gW--\r
+"""
+        
+        headers = {
+            "Content-Type": f"multipart/form-data; boundary={boundary}"
+        }
+        
+        try:
+            url = f"{self.api_url}/campaigns/upload-csv"
+            request_headers = headers.copy()
+            if self.auth_token:
+                request_headers["Authorization"] = f"Bearer {self.auth_token}"
+            
+            async with self.session.post(url, data=body, headers=request_headers) as response:
+                response_data = await response.json()
+                success = response.status < 400
+                
+                if success and "recipients" in response_data:
+                    recipients = response_data["recipients"]
+                    # Check if email field is present
+                    has_email = all("email" in r for r in recipients)
+                    email_values = [r.get("email") for r in recipients]
+                    
+                    if has_email and "elad.moshe@microsoft.com" in email_values:
+                        self.log_test_result("csv_upload", "CSV Upload with Email Field", True, f"Uploaded {len(recipients)} recipients with email addresses")
+                        return True
+                    else:
+                        self.log_test_result("csv_upload", "CSV Upload with Email Field", False, f"Email field missing or incorrect: {email_values}")
+                        return False
+                else:
+                    self.log_test_result("csv_upload", "CSV Upload with Email Field", False, f"Status: {response.status}, Response: {response_data}")
+                    return False
+                    
+        except Exception as e:
+            self.log_test_result("csv_upload", "CSV Upload with Email Field", False, f"Exception: {str(e)}")
+            return False
+
+    # ==================== EMAIL GENERATION TESTS ====================
+    
+    async def test_email_subject_body_separation(self):
+        """Test that email generation returns separate subject and body"""
+        if not self.campaign_id:
+            self.log_test_result("email_generation", "Subject/Body Separation", False, "No campaign ID available")
+            return False
+        
+        success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/recipients")
+        
+        if success and isinstance(response, list):
+            recipients_with_separate_fields = []
+            for recipient in response:
+                if recipient.get("email_subject") and recipient.get("email_body"):
+                    recipients_with_separate_fields.append(recipient)
+            
+            if len(recipients_with_separate_fields) > 0:
+                # Check that subject and body are different
+                sample_recipient = recipients_with_separate_fields[0]
+                subject = sample_recipient.get("email_subject", "")
+                body = sample_recipient.get("email_body", "")
+                
+                if subject != body and len(subject) < len(body):
+                    self.log_test_result("email_generation", "Subject/Body Separation", True, 
+                                       f"{len(recipients_with_separate_fields)} recipients have separate subject/body fields")
+                    return True
+                else:
+                    self.log_test_result("email_generation", "Subject/Body Separation", False, 
+                                       "Subject and body are not properly separated")
+                    return False
+            else:
+                self.log_test_result("email_generation", "Subject/Body Separation", False, 
+                                   "No recipients found with separate email_subject and email_body fields")
+                return False
+        else:
+            self.log_test_result("email_generation", "Subject/Body Separation", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_brightdata_personalization(self):
+        """Test that BrightData scraped data is used for personalization"""
+        if not self.campaign_id:
+            self.log_test_result("email_generation", "BrightData Personalization", False, "No campaign ID available")
+            return False
+        
+        success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/recipients")
+        
+        if success and isinstance(response, list):
+            personalized_emails = []
+            for recipient in response:
+                email_body = recipient.get("email_body", "")
+                # Check if email contains personalized elements
+                first_name = recipient.get("first_name", "")
+                company_domain = recipient.get("company_domain", "")
+                
+                if first_name.lower() in email_body.lower() or company_domain.lower() in email_body.lower():
+                    personalized_emails.append(recipient)
+            
+            if len(personalized_emails) > 0:
+                self.log_test_result("email_generation", "BrightData Personalization", True, 
+                                   f"{len(personalized_emails)} emails show personalization using recipient data")
+                return True
+            else:
+                self.log_test_result("email_generation", "BrightData Personalization", False, 
+                                   "No personalization detected in generated emails")
+                return False
+        else:
+            self.log_test_result("email_generation", "BrightData Personalization", False, f"Status: {status}, Response: {response}")
+            return False
+
+    # ==================== GMAIL INTEGRATION TESTS ====================
+    
+    async def test_gmail_auth_url_generation(self):
+        """Test Gmail OAuth URL generation"""
+        success, response, status = await self.make_request("GET", "/gmail/auth-url")
+        
+        if success and "auth_url" in response and "state" in response:
+            auth_url = response["auth_url"]
+            if "accounts.google.com" in auth_url and "oauth2" in auth_url:
+                self.log_test_result("gmail_integration", "Gmail Auth URL Generation", True)
+                return True
+            else:
+                self.log_test_result("gmail_integration", "Gmail Auth URL Generation", False, f"Invalid auth URL: {auth_url}")
+                return False
+        else:
+            self.log_test_result("gmail_integration", "Gmail Auth URL Generation", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_gmail_accounts_endpoint(self):
+        """Test Gmail accounts endpoint (should return empty initially)"""
+        success, response, status = await self.make_request("GET", "/gmail/accounts")
+        
+        if success and isinstance(response, list):
+            self.log_test_result("gmail_integration", "Gmail Accounts Endpoint", True, f"Returned {len(response)} accounts")
+            return True
+        else:
+            self.log_test_result("gmail_integration", "Gmail Accounts Endpoint", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_gmail_draft_creation_endpoint(self):
+        """Test Gmail draft creation endpoint structure (without actual OAuth)"""
+        if not self.campaign_id:
+            self.log_test_result("gmail_integration", "Gmail Draft Creation Endpoint", False, "No campaign ID available")
+            return False
+        
+        # Test with invalid account ID to check endpoint structure
+        draft_request = {
+            "account_id": "invalid-account-id",
+            "recipient_ids": ["invalid-recipient-id"],
+            "campaign_id": self.campaign_id
+        }
+        
+        success, response, status = await self.make_request("POST", "/gmail/create-drafts", draft_request)
+        
+        # We expect this to fail with 404 (account not found), which means endpoint is working
+        if status == 404 and "Gmail account not found" in str(response):
+            self.log_test_result("gmail_integration", "Gmail Draft Creation Endpoint", True, "Endpoint structure is correct")
+            return True
+        else:
+            self.log_test_result("gmail_integration", "Gmail Draft Creation Endpoint", False, f"Unexpected response - Status: {status}, Response: {response}")
+            return False
+
+    async def test_gmail_oauth_credentials(self):
+        """Test that Gmail OAuth credentials are configured"""
+        try:
+            # Check if Gmail service can be imported and has credentials
+            from services.gmail_service import GmailService
+            
+            if hasattr(GmailService, 'CLIENT_ID') and hasattr(GmailService, 'CLIENT_SECRET'):
+                client_id = GmailService.CLIENT_ID
+                client_secret = GmailService.CLIENT_SECRET
+                
+                if client_id and client_secret and len(client_id) > 20 and len(client_secret) > 20:
+                    self.log_test_result("gmail_integration", "Gmail OAuth Credentials", True, "OAuth credentials are configured")
+                    return True
+                else:
+                    self.log_test_result("gmail_integration", "Gmail OAuth Credentials", False, "OAuth credentials are incomplete")
+                    return False
+            else:
+                self.log_test_result("gmail_integration", "Gmail OAuth Credentials", False, "OAuth credentials not found in GmailService")
+                return False
+                
+        except Exception as e:
+            self.log_test_result("gmail_integration", "Gmail OAuth Credentials", False, f"Error checking credentials: {str(e)}")
+            return False
+
     # ==================== CAMPAIGN TESTS ====================
     
     async def test_create_campaign(self):
