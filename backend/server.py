@@ -384,24 +384,6 @@ async def upload_csv(
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Error parsing CSV: {str(e)}")
 
-@api_router.get("/campaigns/download-template", response_model=dict)
-async def download_csv_template():
-    """Get CSV template structure"""
-    return {
-        "template": {
-            "fields": ["FirstName", "LastName", "Email", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"],
-            "example": {
-                "FirstName": "John",
-                "LastName": "Doe",
-                "Email": "john.doe@example.com",
-                "CompanyDomain": "example.com",
-                "LinkedInURL": "https://www.linkedin.com/in/johndoe/",
-                "JobTitle": "CEO",
-                "Industry": "Technology"
-            }
-        }
-    }
-
 # ==================== API KEY ENDPOINTS ====================
 
 @api_router.post("/api-keys", response_model=APIKey)
