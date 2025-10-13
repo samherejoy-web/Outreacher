@@ -40,18 +40,21 @@ class DraftAgent(BaseAgent):
                 if recipient_doc:
                     recipient = recipient_doc
                 
-                email_content = await EmailGeneratorService.generate_email(
+                email_result = await EmailGeneratorService.generate_email(
                     sender_profile,
                     recipient,
                     tone,
                     intent
                 )
                 
+                # Update recipient with parsed email data
                 await self.db.recipients.update_one(
                     {"id": recipient['id']},
                     {
                         "$set": {
-                            "email_draft": email_content,
+                            "email_subject": email_result.get("subject", ""),
+                            "email_body": email_result.get("body", ""),
+                            "email_draft": email_result.get("full_content", ""),
                             "status": "completed",
                             "processed_at": datetime.now(timezone.utc).isoformat()
                         }
