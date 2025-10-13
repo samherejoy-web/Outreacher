@@ -47,9 +47,10 @@ class ProfileScraperAgent(BaseAgent):
                         recipient_id = recipient_map.get(url)
                         if recipient_id and i < len(results):
                             try:
+                                # Initialize scraped_data if it doesn't exist
                                 await self.db.recipients.update_one(
                                     {"id": recipient_id},
-                                    {"$set": {"scraped_data.linkedin_data": results[i]}}
+                                    {"$set": {"scraped_data": {"linkedin_data": results[i]}}}
                                 )
                             except Exception as e:
                                 self.logger.warning(f"Failed to store LinkedIn data for {recipient_id}: {e}")
