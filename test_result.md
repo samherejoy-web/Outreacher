@@ -238,6 +238,18 @@ backend:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: Groq integration working perfectly. Email generation using llama-3.3-70b-versatile model successful. Generated personalized emails with subject lines and proper formatting. API key configured correctly."
+  
+  - task: "Enhanced Admin Management Endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Added comprehensive admin endpoints: user credit management (add/deduct), user status management (enable/disable), enhanced stats, transaction history, SEO settings CRUD. User model updated with is_active field."
 
 metadata:
   created_by: "main_agent"
