@@ -130,16 +130,33 @@ const CampaignDetail = () => {
             <h1 className="text-4xl font-bold mb-2">{campaign.name}</h1>
             <p className="text-gray-600">Campaign created on {new Date(campaign.created_at).toLocaleDateString()}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             <Button variant="outline" onClick={fetchCampaignData} data-testid="refresh-btn">
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
             {campaign.status === 'completed' && (
-              <Button className="btn-primary" onClick={downloadResults} data-testid="download-btn">
-                <Download className="h-4 w-4 mr-2" />
-                Download Results
-              </Button>
+              <>
+                <Button className="btn-primary" onClick={downloadResults} data-testid="download-btn">
+                  <Download className="h-4 w-4 mr-2" />
+                  Download Results
+                </Button>
+                <Button
+                  className="bg-green-600 hover:bg-green-700"
+                  onClick={() => setShowDraftCreator(true)}
+                  disabled={recipients.filter(r => r.email && r.email_subject).length === 0}
+                >
+                  <Mail className="h-4 w-4 mr-2" />
+                  Create Gmail Drafts
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setShowGmailManager(true)}
+                >
+                  <Settings className="h-4 w-4 mr-2" />
+                  Gmail Accounts
+                </Button>
+              </>
             )}
           </div>
         </div>
