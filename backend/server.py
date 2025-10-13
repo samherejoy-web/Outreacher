@@ -501,6 +501,110 @@ async def root():
     """Root endpoint"""
     return {"message": "Welcome to OutreachHub API"}
 
+# ==================== API ACCESS ENDPOINTS (with API Key Auth) ====================
+
+from middleware.api_key_middleware import get_user_from_api_key
+
+@api_router.post("/v1/campaigns", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
+async def api_create_campaign(
+    campaign_data: CampaignCreate,
+    current_user: User = Depends(get_user_from_api_key)
+):
+    """Create a new campaign via API (requires API key)"""
+    db_instance = database.get_db()
+    
+    # Check if user has sufficient credits
+    required_credits = len(campaign_data.recipients)
+    has_credits = await CreditService.has_sufficient_credits(db_instance, current_user.id, required_credits)
+    
+    if not has_credits:
+        raise HTTPException(status_code=400, detail="Insufficient credits")
+    
+    # Create campaign
+    campaign = Campaign(
+        user_id=current_user.id,
+        name=campaign_data.name,
+        sender_profile=campaign_data.sender_profile,
+        tone=campaign_data.tone,
+        intent=campaign_data.intent,
+        total_recipients=len(campaign_data.recipients)
+    )
+    
+    campaign_dict = campaign.model_dump()
+    campaign_dict['created_at'] = campaign_dict['created_at'].isoformat()
+    campaign_dict['updated_at'] = campaign_dict['updated_at'].isoformat()
+    
+    await db_instance.campaigns.insert_one(campaign_dict)
+    
+    # Create recipients
+    for recipient_data in campaign_data.recipients:
+        recipient = Recipient(
+            campaign_id=campaign.id,
+            **recipient_data.model_dump()
+        )
+        
+        recipient_dict = recipient.model_dump()
+        recipient_dict['created_at'] = recipient_dict['created_at'].isoformat()
+        
+        await db_instance.recipients.insert_one(recipient_dict)
+    
+    # Create job
+    job = await job_service.create_job(db_instance, campaign.id, len(campaign_data.recipients))
+    
+    # Update campaign with job_id
+    await db_instance.campaigns.update_one(
+        {"id": campaign.id},
+        {"$set": {"job_id": job.id}}
+    )
+    
+    # Enqueue campaign processing
+    job_service.enqueue_campaign_processing(campaign.id, config.DB_NAME)
+    
+    return CampaignResponse(**campaign.model_dump())
+
+@api_router.get("/v1/campaigns", response_model=List[CampaignResponse])
+async def api_get_campaigns(current_user: User = Depends(get_user_from_api_key)):
+    """Get user's campaigns via API (requires API key)"""
+    db_instance = database.get_db()
+    campaigns = await db_instance.campaigns.find(
+        {"user_id": current_user.id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    for campaign in campaigns:
+        if isinstance(campaign.get('created_at'), str):
+            campaign['created_at'] = datetime.fromisoformat(campaign['created_at'])
+        if isinstance(campaign.get('updated_at'), str):
+            campaign['updated_at'] = datetime.fromisoformat(campaign['updated_at'])
+    
+    return campaigns
+
+@api_router.get("/v1/campaigns/{campaign_id}", response_model=CampaignResponse)
+async def api_get_campaign(campaign_id: str, current_user: User = Depends(get_user_from_api_key)):
+    """Get campaign details via API (requires API key)"""
+    db_instance = database.get_db()
+    campaign = await db_instance.campaigns.find_one(
+        {"id": campaign_id, "user_id": current_user.id},
+        {"_id": 0}
+    )
+    
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    if isinstance(campaign.get('created_at'), str):
+        campaign['created_at'] = datetime.fromisoformat(campaign['created_at'])
+    if isinstance(campaign.get('updated_at'), str):
+        campaign['updated_at'] = datetime.fromisoformat(campaign['updated_at'])
+    
+    return campaign
+
+@api_router.get("/v1/credits", response_model=dict)
+async def api_get_credits(current_user: User = Depends(get_user_from_api_key)):
+    """Get user's credit balance via API (requires API key)"""
+    db_instance = database.get_db()
+    credits = await CreditService.get_user_credits(db_instance, current_user.id)
+    return {"credits": credits, "user_id": current_user.id}
+
 # Include router in app
 app.include_router(api_router)
 
