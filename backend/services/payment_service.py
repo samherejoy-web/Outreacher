@@ -4,6 +4,7 @@ from services.credit_service import CreditService
 from config import config
 import logging
 from datetime import datetime, timezone
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -71,14 +72,79 @@ class PaymentService:
     
     @staticmethod
     def create_paypal_order(amount: float, description: str) -> Dict[str, Any]:
-        """Create PayPal order (simplified for sandbox)"""
-        # In production, integrate with PayPal SDK
-        return {
-            "id": f"PAYPAL_{datetime.now(timezone.utc).timestamp()}",
+        """
+        Create PayPal order (Mocked for sandbox/development)
+        In production, this will integrate with PayPal SDK
+        """
+        order_id = f"PAYPAL_SANDBOX_{str(uuid.uuid4())[:8]}"
+        
+        # Mock PayPal order structure
+        order = {
+            "id": order_id,
             "status": "CREATED",
-            "amount": amount,
-            "description": description
+            "intent": "CAPTURE",
+            "purchase_units": [
+                {
+                    "amount": {
+                        "currency_code": "USD",
+                        "value": str(amount)
+                    },
+                    "description": description
+                }
+            ],
+            "create_time": datetime.now(timezone.utc).isoformat(),
+            "links": [
+                {
+                    "href": f"https://www.sandbox.paypal.com/checkoutnow?token={order_id}",
+                    "rel": "approve",
+                    "method": "GET"
+                },
+                {
+                    "href": f"https://api.sandbox.paypal.com/v2/checkout/orders/{order_id}",
+                    "rel": "self",
+                    "method": "GET"
+                }
+            ]
         }
+        
+        logger.info(f"Created mock PayPal order: {order_id} for ${amount}")
+        return order
+    
+    @staticmethod
+    def capture_paypal_order(order_id: str) -> Dict[str, Any]:
+        """
+        Capture PayPal order (Mocked for sandbox/development)
+        In production, this will use PayPal SDK to capture payment
+        """
+        capture_result = {
+            "id": order_id,
+            "status": "COMPLETED",
+            "payment_source": {
+                "paypal": {
+                    "email_address": "buyer@example.com",
+                    "account_id": "MOCK_ACCOUNT_ID"
+                }
+            },
+            "purchase_units": [
+                {
+                    "payments": {
+                        "captures": [
+                            {
+                                "id": f"CAPTURE_{str(uuid.uuid4())[:8]}",
+                                "status": "COMPLETED",
+                                "amount": {
+                                    "currency_code": "USD",
+                                    "value": "0.00"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        
+        logger.info(f"Captured mock PayPal order: {order_id}")
+        return capture_result
     
     @staticmethod
     async def get_user_transactions(db, user_id: str) -> list:
