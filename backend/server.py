@@ -1,0 +1,581 @@
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header, UploadFile, File, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from typing import Optional, List
+import logging
+from pathlib import Path
+import csv
+import io
+
+# Import config and database
+from config import config
+from database import db as database
+from models import *
+from services.auth_service import AuthService
+from services.credit_service import CreditService
+from services.payment_service import PaymentService
+from services.api_key_service import APIKeyService
+from services.job_service import JobService
+
+# Create the main app
+app = FastAPI(title="OutreachHub API", version="1.0.0")
+
+# Create API router with /api prefix
+api_router = APIRouter(prefix="/api")
+
+# Security
+security = HTTPBearer()
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# Job service instance
+job_service = JobService()
+
+# ==================== DEPENDENCIES ====================
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)) -> User:
+    """Dependency to get current authenticated user"""
+    token = credentials.credentials
+    payload = AuthService.decode_token(token)
+    
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
+    
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Invalid token payload")
+    
+    user = await AuthService.get_user_by_id(database.get_db(), user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return user
+
+async def get_current_admin_user(current_user: User = Depends(get_current_user)) -> User:
+    """Dependency to require admin role"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
+
+# ==================== AUTH ENDPOINTS ====================
+
+@api_router.post("/auth/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+async def register(user_data: UserCreate):
+    """Register a new user"""
+    db_instance = database.get_db()
+    
+    # Check if user already exists
+    existing_user = await AuthService.get_user_by_email(db_instance, user_data.email)
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Create user
+    user = await AuthService.create_user(db_instance, user_data)
+    
+    # Create access token
+    access_token = AuthService.create_access_token(data={"sub": user.id})
+    
+    return Token(
+        access_token=access_token,
+        user=UserResponse(**user.model_dump())
+    )
+
+@api_router.post("/auth/login", response_model=Token)
+async def login(login_data: UserLogin):
+    """Login user"""
+    db_instance = database.get_db()
+    
+    user = await AuthService.authenticate_user(db_instance, login_data.email, login_data.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    
+    # Create access token
+    access_token = AuthService.create_access_token(data={"sub": user.id})
+    
+    return Token(
+        access_token=access_token,
+        user=UserResponse(**user.model_dump())
+    )
+
+@api_router.get("/auth/me", response_model=UserResponse)
+async def get_me(current_user: User = Depends(get_current_user)):
+    """Get current user info"""
+    return UserResponse(**current_user.model_dump())
+
+# ==================== USER ENDPOINTS ====================
+
+@api_router.get("/users/credits", response_model=dict)
+async def get_credits(current_user: User = Depends(get_current_user)):
+    """Get user's credit balance"""
+    db_instance = database.get_db()
+    credits = await CreditService.get_user_credits(db_instance, current_user.id)
+    return {"credits": credits}
+
+# ==================== PLANS ENDPOINTS ====================
+
+@api_router.get("/plans", response_model=List[Plan])
+async def get_plans():
+    """Get all available plans"""
+    db_instance = database.get_db()
+    plans = await db_instance.plans.find({"is_active": True}, {"_id": 0}).to_list(100)
+    return plans
+
+@api_router.post("/plans", response_model=Plan)
+async def create_plan(plan: Plan, current_user: User = Depends(get_current_admin_user)):
+    """Create a new plan (Admin only)"""
+    db_instance = database.get_db()
+    
+    plan_dict = plan.model_dump()
+    plan_dict['created_at'] = plan_dict['created_at'].isoformat()
+    
+    await db_instance.plans.insert_one(plan_dict)
+    return plan
+
+# ==================== PAYMENT ENDPOINTS ====================
+
+@api_router.post("/payments/create-order", response_model=dict)
+async def create_payment_order(
+    plan_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Create a payment order"""
+    db_instance = database.get_db()
+    
+    # Get plan
+    plan = await db_instance.plans.find_one({"id": plan_id})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    
+    # Create transaction
+    transaction = await PaymentService.create_transaction(
+        db_instance,
+        current_user.id,
+        plan_id,
+        plan['price'],
+        plan['credits']
+    )
+    
+    # Create PayPal order (simplified)
+    paypal_order = PaymentService.create_paypal_order(plan['price'], plan['name'])
+    
+    return {
+        "transaction_id": transaction.id,
+        "paypal_order_id": paypal_order['id'],
+        "amount": plan['price'],
+        "credits": plan['credits']
+    }
+
+@api_router.post("/payments/capture-order", response_model=dict)
+async def capture_payment_order(
+    transaction_id: str,
+    paypal_order_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Capture a payment order"""
+    db_instance = database.get_db()
+    
+    # Complete transaction
+    success = await PaymentService.complete_transaction(db_instance, transaction_id, paypal_order_id)
+    
+    if not success:
+        raise HTTPException(status_code=400, detail="Failed to complete transaction")
+    
+    return {"success": True, "message": "Payment completed successfully"}
+
+@api_router.get("/payments/history", response_model=List[Transaction])
+async def get_payment_history(current_user: User = Depends(get_current_user)):
+    """Get user's payment history"""
+    db_instance = database.get_db()
+    transactions = await PaymentService.get_user_transactions(db_instance, current_user.id)
+    return transactions
+
+# ==================== CAMPAIGN ENDPOINTS ====================
+
+@api_router.post("/campaigns", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
+async def create_campaign(
+    campaign_data: CampaignCreate,
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new campaign"""
+    db_instance = database.get_db()
+    
+    # Check if user has sufficient credits
+    required_credits = len(campaign_data.recipients)
+    has_credits = await CreditService.has_sufficient_credits(db_instance, current_user.id, required_credits)
+    
+    if not has_credits:
+        raise HTTPException(status_code=400, detail="Insufficient credits")
+    
+    # Create campaign
+    campaign = Campaign(
+        user_id=current_user.id,
+        name=campaign_data.name,
+        sender_profile=campaign_data.sender_profile,
+        tone=campaign_data.tone,
+        intent=campaign_data.intent,
+        total_recipients=len(campaign_data.recipients)
+    )
+    
+    campaign_dict = campaign.model_dump()
+    campaign_dict['created_at'] = campaign_dict['created_at'].isoformat()
+    campaign_dict['updated_at'] = campaign_dict['updated_at'].isoformat()
+    
+    await db_instance.campaigns.insert_one(campaign_dict)
+    
+    # Create recipients
+    for recipient_data in campaign_data.recipients:
+        recipient = Recipient(
+            campaign_id=campaign.id,
+            **recipient_data.model_dump()
+        )
+        
+        recipient_dict = recipient.model_dump()
+        recipient_dict['created_at'] = recipient_dict['created_at'].isoformat()
+        
+        await db_instance.recipients.insert_one(recipient_dict)
+    
+    # Create job
+    job = await job_service.create_job(db_instance, campaign.id, len(campaign_data.recipients))
+    
+    # Update campaign with job_id
+    await db_instance.campaigns.update_one(
+        {"id": campaign.id},
+        {"$set": {"job_id": job.id}}
+    )
+    
+    # Enqueue campaign processing
+    job_service.enqueue_campaign_processing(campaign.id, config.DB_NAME)
+    
+    return CampaignResponse(**campaign.model_dump())
+
+@api_router.get("/campaigns", response_model=List[CampaignResponse])
+async def get_campaigns(current_user: User = Depends(get_current_user)):
+    """Get user's campaigns"""
+    db_instance = database.get_db()
+    campaigns = await db_instance.campaigns.find(
+        {"user_id": current_user.id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    # Convert datetime strings
+    for campaign in campaigns:
+        if isinstance(campaign.get('created_at'), str):
+            campaign['created_at'] = datetime.fromisoformat(campaign['created_at'])
+        if isinstance(campaign.get('updated_at'), str):
+            campaign['updated_at'] = datetime.fromisoformat(campaign['updated_at'])
+    
+    return campaigns
+
+@api_router.get("/campaigns/{campaign_id}", response_model=CampaignResponse)
+async def get_campaign(campaign_id: str, current_user: User = Depends(get_current_user)):
+    """Get campaign details"""
+    db_instance = database.get_db()
+    campaign = await db_instance.campaigns.find_one(
+        {"id": campaign_id, "user_id": current_user.id},
+        {"_id": 0}
+    )
+    
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    if isinstance(campaign.get('created_at'), str):
+        campaign['created_at'] = datetime.fromisoformat(campaign['created_at'])
+    if isinstance(campaign.get('updated_at'), str):
+        campaign['updated_at'] = datetime.fromisoformat(campaign['updated_at'])
+    
+    return campaign
+
+@api_router.get("/campaigns/{campaign_id}/recipients", response_model=List[Recipient])
+async def get_campaign_recipients(campaign_id: str, current_user: User = Depends(get_current_user)):
+    """Get campaign recipients"""
+    db_instance = database.get_db()
+    
+    # Verify campaign ownership
+    campaign = await db_instance.campaigns.find_one({"id": campaign_id, "user_id": current_user.id})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    recipients = await db_instance.recipients.find({"campaign_id": campaign_id}, {"_id": 0}).to_list(1000)
+    
+    for recipient in recipients:
+        if isinstance(recipient.get('created_at'), str):
+            recipient['created_at'] = datetime.fromisoformat(recipient['created_at'])
+    
+    return recipients
+
+@api_router.get("/campaigns/{campaign_id}/progress", response_model=dict)
+async def get_campaign_progress(campaign_id: str, current_user: User = Depends(get_current_user)):
+    """Get campaign processing progress"""
+    db_instance = database.get_db()
+    
+    # Verify campaign ownership
+    campaign = await db_instance.campaigns.find_one({"id": campaign_id, "user_id": current_user.id})
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    # Get job status
+    job_status = None
+    if campaign.get('job_id'):
+        job_status = await job_service.get_job_status(db_instance, campaign['job_id'])
+    
+    return {
+        "campaign_id": campaign_id,
+        "status": campaign['status'],
+        "total_recipients": campaign['total_recipients'],
+        "processed_recipients": campaign['processed_recipients'],
+        "progress": job_status['progress'] if job_status else 0,
+        "estimated_completion": job_status.get('estimated_completion') if job_status else None
+    }
+
+@api_router.post("/campaigns/upload-csv", response_model=dict)
+async def upload_csv(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user)
+):
+    """Upload CSV file with recipients"""
+    if not file.filename.endswith('.csv'):
+        raise HTTPException(status_code=400, detail="Only CSV files are allowed")
+    
+    try:
+        contents = await file.read()
+        csv_data = io.StringIO(contents.decode('utf-8'))
+        reader = csv.DictReader(csv_data)
+        
+        recipients = []
+        for row in reader:
+            recipients.append({
+                "first_name": row.get('FirstName', ''),
+                "last_name": row.get('LastName', ''),
+                "company_domain": row.get('CompanyDomain', ''),
+                "linkedin_url": row.get('LinkedInURL', ''),
+                "job_title": row.get('JobTitle', ''),
+                "industry": row.get('Industry', '')
+            })
+        
+        return {
+            "success": True,
+            "recipients_count": len(recipients),
+            "recipients": recipients
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Error parsing CSV: {str(e)}")
+
+@api_router.get("/campaigns/download-template", response_model=dict)
+async def download_csv_template():
+    """Get CSV template structure"""
+    return {
+        "template": {
+            "fields": ["FirstName", "LastName", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"],
+            "example": {
+                "FirstName": "John",
+                "LastName": "Doe",
+                "CompanyDomain": "example.com",
+                "LinkedInURL": "https://www.linkedin.com/in/johndoe/",
+                "JobTitle": "CEO",
+                "Industry": "Technology"
+            }
+        }
+    }
+
+# ==================== API KEY ENDPOINTS ====================
+
+@api_router.post("/api-keys", response_model=APIKey)
+async def create_api_key(
+    api_key_data: APIKeyCreate,
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new API key"""
+    db_instance = database.get_db()
+    api_key = await APIKeyService.create_api_key(db_instance, current_user.id, api_key_data.name)
+    return api_key
+
+@api_router.get("/api-keys", response_model=List[APIKey])
+async def get_api_keys(current_user: User = Depends(get_current_user)):
+    """Get user's API keys"""
+    db_instance = database.get_db()
+    keys = await APIKeyService.get_user_api_keys(db_instance, current_user.id)
+    return keys
+
+@api_router.delete("/api-keys/{key}", response_model=dict)
+async def revoke_api_key(key: str, current_user: User = Depends(get_current_user)):
+    """Revoke an API key"""
+    db_instance = database.get_db()
+    success = await APIKeyService.revoke_api_key(db_instance, key, current_user.id)
+    
+    if not success:
+        raise HTTPException(status_code=404, detail="API key not found")
+    
+    return {"success": True, "message": "API key revoked"}
+
+# ==================== ADMIN ENDPOINTS ====================
+
+@api_router.get("/admin/users", response_model=List[UserResponse])
+async def get_all_users(current_user: User = Depends(get_current_admin_user)):
+    """Get all users (Admin only)"""
+    db_instance = database.get_db()
+    users = await db_instance.users.find({}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    
+    for user in users:
+        if isinstance(user.get('created_at'), str):
+            user['created_at'] = datetime.fromisoformat(user['created_at'])
+        if isinstance(user.get('updated_at'), str):
+            user['updated_at'] = datetime.fromisoformat(user['updated_at'])
+    
+    return users
+
+@api_router.get("/admin/stats", response_model=dict)
+async def get_admin_stats(current_user: User = Depends(get_current_admin_user)):
+    """Get platform statistics (Admin only)"""
+    db_instance = database.get_db()
+    
+    total_users = await db_instance.users.count_documents({})
+    total_campaigns = await db_instance.campaigns.count_documents({})
+    total_emails = await db_instance.recipients.count_documents({})
+    
+    # Get revenue (sum of completed transactions)
+    transactions = await db_instance.transactions.find(
+        {"status": PaymentStatus.COMPLETED.value},
+        {"_id": 0, "amount": 1}
+    ).to_list(10000)
+    total_revenue = sum(t['amount'] for t in transactions)
+    
+    return {
+        "total_users": total_users,
+        "total_campaigns": total_campaigns,
+        "total_emails_generated": total_emails,
+        "total_revenue": total_revenue
+    }
+
+@api_router.get("/admin/seo", response_model=SEOSettings)
+async def get_seo_settings(current_user: User = Depends(get_current_admin_user)):
+    """Get SEO settings (Admin only)"""
+    db_instance = database.get_db()
+    seo = await db_instance.seo_settings.find_one({}, {"_id": 0})
+    
+    if not seo:
+        # Create default
+        seo_settings = SEOSettings()
+        seo_dict = seo_settings.model_dump()
+        seo_dict['updated_at'] = seo_dict['updated_at'].isoformat()
+        await db_instance.seo_settings.insert_one(seo_dict)
+        return seo_settings
+    
+    if isinstance(seo.get('updated_at'), str):
+        seo['updated_at'] = datetime.fromisoformat(seo['updated_at'])
+    
+    return SEOSettings(**seo)
+
+@api_router.put("/admin/seo", response_model=SEOSettings)
+async def update_seo_settings(
+    seo_data: SEOSettings,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Update SEO settings (Admin only)"""
+    db_instance = database.get_db()
+    
+    seo_dict = seo_data.model_dump()
+    seo_dict['updated_at'] = datetime.now(timezone.utc).isoformat()
+    
+    await db_instance.seo_settings.update_one(
+        {},
+        {"$set": seo_dict},
+        upsert=True
+    )
+    
+    return seo_data
+
+# ==================== HEALTH CHECK ====================
+
+@api_router.get("/health")
+async def health_check():
+    """Health check endpoint"""
+    return {"status": "healthy", "service": "OutreachHub API"}
+
+@api_router.get("/")
+async def root():
+    """Root endpoint"""
+    return {"message": "Welcome to OutreachHub API"}
+
+# Include router in app
+app.include_router(api_router)
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=config.CORS_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Startup/Shutdown Events
+@app.on_event("startup")
+async def startup_event():
+    await database.connect_db()
+    logger.info("Application started successfully")
+    
+    # Create default admin user
+    db_instance = database.get_db()
+    admin_exists = await db_instance.users.find_one({"email": config.ADMIN_EMAIL})
+    if not admin_exists:
+        admin_user = await AuthService.create_user(
+            db_instance,
+            UserCreate(email=config.ADMIN_EMAIL, password=config.ADMIN_PASSWORD),
+            role=UserRole.ADMIN
+        )
+        logger.info(f"Default admin user created: {config.ADMIN_EMAIL}")
+    
+    # Create default plans
+    plans_exist = await db_instance.plans.count_documents({})
+    if plans_exist == 0:
+        default_plans = [
+            Plan(
+                name="Free",
+                type=PlanType.FREE,
+                price=0.0,
+                credits=20,
+                description="Get started with 20 free credits",
+                features=["20 free credits", "Basic email generation", "CSV upload"]
+            ),
+            Plan(
+                name="Basic",
+                type=PlanType.BASIC,
+                price=5.0,
+                credits=50,
+                description="Perfect for small outreach campaigns",
+                features=["50 email credits", "Advanced personalization", "CSV upload", "Email support"]
+            ),
+            Plan(
+                name="Pro",
+                type=PlanType.PRO,
+                price=15.0,
+                credits=200,
+                description="For growing teams",
+                features=["200 email credits", "Priority processing", "API access", "Priority support"]
+            ),
+            Plan(
+                name="Enterprise",
+                type=PlanType.ENTERPRISE,
+                price=50.0,
+                credits=1000,
+                description="For large-scale operations",
+                features=["1000 email credits", "Unlimited API access", "Custom integrations", "Dedicated support"]
+            )
+        ]
+        
+        for plan in default_plans:
+            plan_dict = plan.model_dump()
+            plan_dict['created_at'] = plan_dict['created_at'].isoformat()
+            await db_instance.plans.insert_one(plan_dict)
+        
+        logger.info("Default plans created")
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    await database.close_db()
+    logger.info("Application shutdown")
