@@ -332,6 +332,42 @@ frontend:
       - working: false
         agent: "main"
         comment: "Enhanced CSS with better animations, glassmorphism effects, custom scrollbar, fade-in animations, mobile responsiveness. Not tested yet."
+  
+  - task: "Gmail Account Manager UI"
+    implemented: true
+    working: false
+    file: "/app/frontend/src/components/GmailAccountManager.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Created Gmail account connection UI with modal dialog. Shows list of connected accounts, connect/disconnect buttons, OAuth popup flow. Not tested yet."
+  
+  - task: "Gmail Draft Creator UI"
+    implemented: true
+    working: false
+    file: "/app/frontend/src/components/GmailDraftCreator.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Created Gmail draft creation UI with account selector, recipient summary (with/without email), bulk creation button (max 500), progress indicators, success/failure feedback. Shows errors and created/failed counts. Not tested yet."
+  
+  - task: "Campaign Detail Page Updates"
+    implemented: true
+    working: false
+    file: "/app/frontend/src/pages/CampaignDetail.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Updated CampaignDetail page to show email addresses, subject lines, and email bodies separately. Added 'Create Gmail Drafts' and 'Gmail Accounts' buttons. Integrated GmailAccountManager and GmailDraftCreator components. Shows gmail_draft_id indicator when draft is created. Not tested yet."
 
 metadata:
   created_by: "main_agent"
