@@ -19,13 +19,15 @@ logger = logging.getLogger(__name__)
 class OutreachHubTester:
     def __init__(self):
         # Get backend URL from frontend .env
-        with open('/app/frontend/.env', 'r') as f:
-            for line in f:
-                if line.startswith('REACT_APP_BACKEND_URL='):
-                    self.base_url = line.split('=')[1].strip()
-                    break
-        else:
-            self.base_url = "https://outreach-builder.preview.emergentagent.com"
+        self.base_url = "https://outreach-builder.preview.emergentagent.com"
+        try:
+            with open('/app/frontend/.env', 'r') as f:
+                for line in f:
+                    if line.startswith('REACT_APP_BACKEND_URL='):
+                        self.base_url = line.split('=')[1].strip()
+                        break
+        except FileNotFoundError:
+            pass
         
         self.api_url = f"{self.base_url}/api"
         self.session = None
