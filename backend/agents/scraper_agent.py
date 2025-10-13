@@ -16,43 +16,58 @@ class ProfileScraperAgent(BaseAgent):
     
     async def execute(self, state: AgentState) -> AgentState:
         """Scrape LinkedIn profiles for all recipients"""
-        self.validate_input(state, ["recipients", "campaign_id"])
-        
-        recipients = state.get("recipients", [])
-        campaign_id = state.get("campaign_id")
-        
-        # Extract LinkedIn URLs
-        linkedin_urls = []
-        recipient_map = {}
-        
-        for recipient in recipients:
-            if recipient.get('linkedin_url'):
-                linkedin_urls.append(recipient['linkedin_url'])
-                recipient_map[recipient['linkedin_url']] = recipient['id']
-        
-        self.logger.info(f"Scraping {len(linkedin_urls)} LinkedIn profiles")
-        
-        if linkedin_urls:
-            # Scrape profiles using BrightData
-            results = await ScraperService.scrape_linkedin_profiles(linkedin_urls)
+        try:
+            self.validate_input(state, ["recipients", "campaign_id"])
             
-            # Update state with results
-            state.update("linkedin_scrape_results", results)
-            state.update("linkedin_profile_count", len(linkedin_urls))
+            recipients = state.get("recipients", [])
+            campaign_id = state.get("campaign_id")
             
-            # Store results in database
-            for i, url in enumerate(linkedin_urls):
-                recipient_id = recipient_map.get(url)
-                if recipient_id and i < len(results):
-                    await self.db.recipients.update_one(
-                        {"id": recipient_id},
-                        {"$set": {"scraped_data.linkedin_data": results[i]}}
-                    )
-        else:
-            self.logger.info("No LinkedIn URLs to scrape")
+            # Extract LinkedIn URLs
+            linkedin_urls = []
+            recipient_map = {}
+            
+            for recipient in recipients:
+                if recipient.get('linkedin_url'):
+                    linkedin_urls.append(recipient['linkedin_url'])
+                    recipient_map[recipient['linkedin_url']] = recipient['id']
+            
+            self.logger.info(f"Scraping {len(linkedin_urls)} LinkedIn profiles")
+            
+            if linkedin_urls:
+                try:
+                    # Scrape profiles using BrightData
+                    results = await ScraperService.scrape_linkedin_profiles(linkedin_urls)
+                    
+                    # Update state with results
+                    state.update("linkedin_scrape_results", results)
+                    state.update("linkedin_profile_count", len(linkedin_urls))
+                    
+                    # Store results in database (optional, don't fail if this fails)
+                    for i, url in enumerate(linkedin_urls):
+                        recipient_id = recipient_map.get(url)
+                        if recipient_id and i < len(results):
+                            try:
+                                await self.db.recipients.update_one(
+                                    {"id": recipient_id},
+                                    {"$set": {"scraped_data.linkedin_data": results[i]}}
+                                )
+                            except Exception as e:
+                                self.logger.warning(f"Failed to store LinkedIn data for {recipient_id}: {e}")
+                except Exception as e:
+                    self.logger.warning(f"LinkedIn scraping failed, continuing without scraped data: {e}")
+                    state.update("linkedin_scrape_results", [])
+                    state.update("linkedin_profile_count", 0)
+            else:
+                self.logger.info("No LinkedIn URLs to scrape")
+                state.update("linkedin_profile_count", 0)
+            
+            return state
+        except Exception as e:
+            # Don't fail the entire pipeline for scraping issues
+            self.logger.warning(f"ProfileScraperAgent encountered error but continuing: {e}")
+            state.update("linkedin_scrape_results", [])
             state.update("linkedin_profile_count", 0)
-        
-        return state
+            return state
 
 
 class CompanyScraperAgent(BaseAgent):
