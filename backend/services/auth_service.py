@@ -69,6 +69,10 @@ class AuthService:
         if not AuthService.verify_password(password, user_dict['password_hash']):
             return None
         
+        # Check if user is active
+        if not user_dict.get('is_active', True):
+            return None
+        
         # Convert datetime strings back to datetime objects
         if isinstance(user_dict.get('created_at'), str):
             user_dict['created_at'] = datetime.fromisoformat(user_dict['created_at'])
