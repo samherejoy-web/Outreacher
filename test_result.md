@@ -376,7 +376,15 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Email Field in CSV and Recipients"
+    - "Gmail OAuth Integration"
+    - "Gmail Draft Creation API"
+    - "Gmail Account Manager UI"
+    - "Gmail Draft Creator UI"
+    - "Campaign Detail Page Updates"
+    - "BrightData LinkedIn Scraping Integration"
+    - "Groq Email Generation Integration"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -440,3 +448,79 @@ agent_communication:
     ALL SERVICES RESTARTED AND RUNNING"
   - agent: "testing"
     message: "✅ ADMIN ENDPOINTS TESTING COMPLETED: All 8 new admin management endpoints tested and working perfectly. Enhanced Stats endpoint returns comprehensive platform metrics (total_users: 2, total_campaigns: 2, total_emails_generated: 4, total_revenue: 0, active_campaigns: 0, total_credits_distributed: 120). User credit management endpoints (add/deduct/update credits) working correctly with proper validation. User status management successfully enables/disables accounts and blocks login for disabled users. Transaction history endpoint functional. SEO settings CRUD operations working with proper field validation (meta_keywords expects array). Admin role protection correctly blocks regular users (403 Forbidden). All endpoints require admin JWT token and work as expected."
+  - agent: "main"
+    message: "GMAIL INTEGRATION IMPLEMENTATION COMPLETED:
+    
+    BACKEND CHANGES:
+    ✅ Models Updated:
+       - Added optional 'email' field to Recipient and RecipientCreate
+       - Added email_subject and email_body fields to Recipient (separate from email_draft)
+       - Added gmail_draft_id field to track created drafts
+       - Created GmailAccount model with OAuth tokens
+       - Created GmailAccountResponse, GmailDraftRequest, GmailDraftResponse models
+    
+    ✅ CSV Template Updated:
+       - Added Email field to CSV template (optional)
+       - Updated CSV parser to handle email field
+       - Template: FirstName, LastName, Email, CompanyDomain, LinkedInURL, JobTitle, Industry
+    
+    ✅ Email Generator Enhanced:
+       - Updated to parse and return {subject, body, full_content}
+       - Added _parse_email_content helper method
+       - Draft agent now stores subject and body separately
+    
+    ✅ Gmail Service Created (/app/backend/services/gmail_service.py):
+       - OAuth flow with Google credentials provided by user
+       - Token refresh mechanism
+       - Single draft creation
+       - Bulk draft creation (max 500)
+       - Returns success/failure counts with errors
+    
+    ✅ Gmail API Endpoints:
+       - GET /api/gmail/auth-url - Generate OAuth URL
+       - GET /api/gmail/callback - Handle OAuth callback
+       - GET /api/gmail/accounts - List connected accounts
+       - DELETE /api/gmail/accounts/{id} - Disconnect account
+       - POST /api/gmail/create-drafts - Create drafts in bulk
+    
+    ✅ Dependencies:
+       - Installed google-auth-oauthlib==1.2.0
+       - Updated requirements.txt
+    
+    FRONTEND CHANGES:
+    ✅ GmailAccountManager Component:
+       - Modal dialog for managing Gmail accounts
+       - Lists connected accounts with email and date
+       - Connect button opens OAuth popup
+       - Disconnect button for each account
+       - Auto-refreshes after connection
+    
+    ✅ GmailDraftCreator Component:
+       - Account selector dropdown
+       - Recipients summary (with/without email)
+       - 500 email limit warning
+       - Bulk draft creation with progress
+       - Success/failure feedback with counts
+       - Error details view
+    
+    ✅ CampaignDetail Page Updates:
+       - Added 'Create Gmail Drafts' button (visible when campaign complete)
+       - Added 'Gmail Accounts' button
+       - Updated recipient display to show:
+         * Email addresses
+         * Subject line (separate)
+         * Email body (separate)
+         * Gmail draft indicator when created
+       - Integrated both Gmail modals
+    
+    GOOGLE OAuth CREDENTIALS:
+    ✅ Client ID: 387382505084-m1tg4q71lulso2m33mr9a7ni8p6qddlt.apps.googleusercontent.com
+    ✅ Client Secret: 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
+    
+    READY FOR TESTING:
+    - CSV upload with email field
+    - Gmail OAuth flow (multiple accounts)
+    - Gmail draft creation (bulk, max 500)
+    - Email subject/body parsing
+    - BrightData integration with Draft Agent
+    - Hyper-personalized email generation"
