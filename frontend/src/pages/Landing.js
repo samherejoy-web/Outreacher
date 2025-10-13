@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Mail, Zap, Target, Shield, TrendingUp, Users } from 'lucide-react';
+import SEO from '../components/SEO';
 
 const Landing = () => {
   const features = [
@@ -39,33 +40,35 @@ const Landing = () => {
   ];
 
   return (
-    <div data-testid="landing-page" className="app-gradient">
-      {/* Hero Section */}
-      <section className="container mx-auto px-4 py-20">
-        <div className="max-w-4xl mx-auto text-center">
-          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-green-600 to-emerald-600">
-            Generate Cold Emails
-            <br />
-            That Actually Convert
-          </h1>
-          <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-            Leverage AI to create hyper-personalized cold emails at scale. Scrape profiles, analyze data, and generate compelling outreach in minutes.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link to="/register" data-testid="hero-get-started-btn">
-              <Button size="lg" className="btn-primary px-8 py-6 text-lg">
-                Get Started Free
-              </Button>
-            </Link>
-            <Link to="/pricing" data-testid="hero-pricing-btn">
-              <Button size="lg" variant="outline" className="px-8 py-6 text-lg">
-                View Pricing
-              </Button>
-            </Link>
+    <>
+      <SEO />
+      <div data-testid="landing-page" className="app-gradient">
+        {/* Hero Section */}
+        <section className="container mx-auto px-4 py-20">
+          <div className="max-w-4xl mx-auto text-center">
+            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold mb-6 bg-clip-text text-transparent bg-gradient-to-r from-green-600 to-emerald-600">
+              Generate Cold Emails
+              <br />
+              That Actually Convert
+            </h1>
+            <p className="text-lg sm:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+              Leverage AI to create hyper-personalized cold emails at scale. Scrape profiles, analyze data, and generate compelling outreach in minutes.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-4 justify-center">
+              <Link to="/register" data-testid="hero-get-started-btn">
+                <Button size="lg" className="btn-primary px-8 py-6 text-lg">
+                  Get Started Free
+                </Button>
+              </Link>
+              <Link to="/pricing" data-testid="hero-pricing-btn">
+                <Button size="lg" variant="outline" className="px-8 py-6 text-lg">
+                  View Pricing
+                </Button>
+              </Link>
+            </div>
+            <p className="text-sm text-gray-500 mt-4">🎁 20 free credits on signup • No credit card required</p>
           </div>
-          <p className="text-sm text-gray-500 mt-4">🎁 20 free credits on signup • No credit card required</p>
-        </div>
-      </section>
+        </section>
 
       {/* Features Section */}
       <section className="container mx-auto px-4 py-20" data-testid="features-section">
