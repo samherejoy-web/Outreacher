@@ -1,0 +1,131 @@
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Label } from '../components/ui/label';
+import { toast } from 'sonner';
+import { Mail, Lock, Gift } from 'lucide-react';
+
+const Register = () => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const { register } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (password !== confirmPassword) {
+      toast.error('Passwords do not match');
+      return;
+    }
+
+    if (password.length < 6) {
+      toast.error('Password must be at least 6 characters');
+      return;
+    }
+
+    setLoading(true);
+
+    const result = await register(email, password);
+
+    if (result.success) {
+      toast.success('Account created! 20 free credits added.');
+      navigate('/dashboard');
+    } else {
+      toast.error(result.error);
+    }
+
+    setLoading(false);
+  };
+
+  return (
+    <div className="app-gradient min-h-screen flex items-center justify-center px-4 py-12" data-testid="register-page">
+      <Card className="w-full max-w-md glass-card border-none">
+        <CardHeader className="space-y-1 text-center">
+          <Mail className="h-12 w-12 text-green-600 mx-auto mb-4" />
+          <CardTitle className="text-3xl font-bold">Get Started</CardTitle>
+          <CardDescription className="text-base">Create your OutreachHub account</CardDescription>
+          <div className="bg-green-50 border border-green-200 rounded-lg p-3 mt-4">
+            <div className="flex items-center justify-center gap-2 text-green-700">
+              <Gift className="h-5 w-5" />
+              <span className="font-semibold">Get 20 Free Credits on Signup!</span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4" data-testid="register-form">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email</Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                <Input
+                  id="email"
+                  data-testid="email-input"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="password">Password</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                <Input
+                  id="password"
+                  data-testid="password-input"
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm-password">Confirm Password</Label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                <Input
+                  id="confirm-password"
+                  data-testid="confirm-password-input"
+                  type="password"
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            <Button
+              type="submit"
+              className="w-full btn-primary"
+              disabled={loading}
+              data-testid="register-submit-btn"
+            >
+              {loading ? 'Creating Account...' : 'Create Account'}
+            </Button>
+          </form>
+          <div className="mt-6 text-center text-sm">
+            <span className="text-gray-600">Already have an account? </span>
+            <Link to="/login" className="text-green-600 font-semibold hover:underline" data-testid="login-link">
+              Log in
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+export default Register;
