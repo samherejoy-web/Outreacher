@@ -271,6 +271,24 @@ async def get_campaigns(current_user: User = Depends(get_current_user)):
     
     return campaigns
 
+@api_router.get("/campaigns/download-template", response_model=dict)
+async def download_csv_template():
+    """Get CSV template structure"""
+    return {
+        "template": {
+            "fields": ["FirstName", "LastName", "Email", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"],
+            "example": {
+                "FirstName": "John",
+                "LastName": "Doe",
+                "Email": "john.doe@example.com",
+                "CompanyDomain": "example.com",
+                "LinkedInURL": "https://www.linkedin.com/in/johndoe/",
+                "JobTitle": "CEO",
+                "Industry": "Technology"
+            }
+        }
+    }
+
 @api_router.get("/campaigns/{campaign_id}", response_model=CampaignResponse)
 async def get_campaign(campaign_id: str, current_user: User = Depends(get_current_user)):
     """Get campaign details"""
