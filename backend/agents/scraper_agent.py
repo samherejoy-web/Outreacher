@@ -126,7 +126,10 @@ class CompanyScraperAgent(BaseAgent):
                                 # Get existing scraped_data or initialize
                                 existing_recipient = await self.db.recipients.find_one({"id": recipient_id})
                                 scraped_data = existing_recipient.get("scraped_data", {}) if existing_recipient else {}
-                                scraped_data["company_data"] = results[i]
+                                if scraped_data is None:
+                                    scraped_data = {}
+                                scraped_data["company_scraping_initiated"] = True
+                                scraped_data["company_results"] = results[i]
                                 
                                 await self.db.recipients.update_one(
                                     {"id": recipient_id},
