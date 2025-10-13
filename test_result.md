@@ -262,15 +262,18 @@ backend:
   
   - task: "Email Field in CSV and Recipients"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/models.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: false
         agent: "main"
         comment: "Added optional email field to Recipient and RecipientCreate models. Updated CSV template to include Email field. Updated CSV parser to handle email field. Ready for testing."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: CSV upload with email field working perfectly. CSV template includes Email field. Recipients are created with email addresses. Fixed route ordering issue for /campaigns/download-template endpoint."
   
   - task: "Gmail OAuth Integration"
     implemented: true
