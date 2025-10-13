@@ -329,6 +329,20 @@ const CampaignDetail = () => {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Gmail Modals */}
+        <GmailAccountManager
+          open={showGmailManager}
+          onOpenChange={setShowGmailManager}
+        />
+        
+        <GmailDraftCreator
+          open={showDraftCreator}
+          onOpenChange={setShowDraftCreator}
+          campaignId={id}
+          recipients={recipients.filter(r => r.status === 'completed')}
+          onSuccess={fetchCampaignData}
+        />
       </div>
     </div>
   );
