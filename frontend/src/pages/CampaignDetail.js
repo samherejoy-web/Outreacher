@@ -19,6 +19,8 @@ const CampaignDetail = () => {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshInterval, setRefreshInterval] = useState(null);
+  const [showGmailManager, setShowGmailManager] = useState(false);
+  const [showDraftCreator, setShowDraftCreator] = useState(false);
 
   useEffect(() => {
     fetchCampaignData();
