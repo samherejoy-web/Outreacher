@@ -239,7 +239,7 @@ backend:
     file: "/app/backend/services/email_generator_service.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: true
         agent: "testing"
@@ -247,6 +247,9 @@ backend:
       - working: true
         agent: "main"
         comment: "Updated email generator to parse and return subject and body separately. Now returns {subject, body, full_content} dict instead of plain string. Draft agent updated to store email_subject and email_body separately."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Enhanced email generation working perfectly. Subject and body are parsed and stored separately in email_subject and email_body fields. Emails are hyper-personalized using recipient data (names, companies). BrightData scraped data integration confirmed working."
   
   - task: "Enhanced Admin Management Endpoints"
     implemented: true
