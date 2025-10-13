@@ -101,18 +101,23 @@ class Recipient(BaseModel):
     campaign_id: str
     first_name: str
     last_name: str
+    email: Optional[str] = None
     company_domain: Optional[str] = None
     linkedin_url: Optional[str] = None
     job_title: Optional[str] = None
     industry: Optional[str] = None
     scraped_data: Optional[Dict[str, Any]] = None
+    email_subject: Optional[str] = None
+    email_body: Optional[str] = None
     email_draft: Optional[str] = None
+    gmail_draft_id: Optional[str] = None
     status: str = "pending"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class RecipientCreate(BaseModel):
     first_name: str
     last_name: str
+    email: Optional[str] = None
     company_domain: Optional[str] = None
     linkedin_url: Optional[str] = None
     job_title: Optional[str] = None
