@@ -1,0 +1,202 @@
+from pydantic import BaseModel, Field, EmailStr, ConfigDict, field_validator
+from typing import List, Optional, Dict, Any
+from datetime import datetime, timezone
+from enum import Enum
+import uuid
+
+# Enums
+class UserRole(str, Enum):
+    USER = "user"
+    ADMIN = "admin"
+
+class PlanType(str, Enum):
+    FREE = "free"
+    BASIC = "basic"
+    PRO = "pro"
+    ENTERPRISE = "enterprise"
+
+class CampaignStatus(str, Enum):
+    DRAFT = "draft"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+class JobStatus(str, Enum):
+    QUEUED = "queued"
+    STARTED = "started"
+    FINISHED = "finished"
+    FAILED = "failed"
+
+class PaymentStatus(str, Enum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+# User Models
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    email: EmailStr
+    password_hash: str
+    role: UserRole = UserRole.USER
+    credits: int = 20
+    current_plan: PlanType = PlanType.FREE
+    api_key: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserResponse(BaseModel):
+    id: str
+    email: str
+    role: UserRole
+    credits: int
+    current_plan: PlanType
+    api_key: Optional[str]
+    created_at: datetime
+
+# Plan Models
+class Plan(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    type: PlanType
+    price: float
+    credits: int
+    description: str
+    features: List[str]
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Transaction Models
+class Transaction(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    plan_id: str
+    amount: float
+    credits: int
+    payment_method: str = "paypal"
+    payment_id: Optional[str] = None
+    status: PaymentStatus = PaymentStatus.PENDING
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Recipient Models
+class Recipient(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    campaign_id: str
+    first_name: str
+    last_name: str
+    company_domain: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    job_title: Optional[str] = None
+    industry: Optional[str] = None
+    scraped_data: Optional[Dict[str, Any]] = None
+    email_draft: Optional[str] = None
+    status: str = "pending"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class RecipientCreate(BaseModel):
+    first_name: str
+    last_name: str
+    company_domain: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    job_title: Optional[str] = None
+    industry: Optional[str] = None
+
+# Campaign Models
+class Campaign(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    name: str
+    sender_profile: Dict[str, Any]  # company_url, linkedin_url, text_input
+    tone: str = "professional"
+    intent: str = "introduction"
+    status: CampaignStatus = CampaignStatus.DRAFT
+    total_recipients: int = 0
+    processed_recipients: int = 0
+    credits_used: int = 0
+    job_id: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class CampaignCreate(BaseModel):
+    name: str
+    sender_profile: Dict[str, Any]
+    tone: str = "professional"
+    intent: str = "introduction"
+    recipients: List[RecipientCreate]
+
+class CampaignResponse(BaseModel):
+    id: str
+    name: str
+    sender_profile: Dict[str, Any]
+    tone: str
+    intent: str
+    status: CampaignStatus
+    total_recipients: int
+    processed_recipients: int
+    credits_used: int
+    created_at: datetime
+    updated_at: datetime
+
+# Job Models
+class Job(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    campaign_id: str
+    status: JobStatus = JobStatus.QUEUED
+    progress: int = 0
+    total_tasks: int = 0
+    completed_tasks: int = 0
+    error_message: Optional[str] = None
+    estimated_completion: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# API Key Models  
+class APIKey(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    key: str
+    name: str
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc()))
+    last_used: Optional[datetime] = None
+
+class APIKeyCreate(BaseModel):
+    name: str
+
+# SEO Models
+class SEOSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    meta_title: str = "OutreachHub - AI-Powered Cold Email Generator"
+    meta_description: str = "Generate hyper-personalized cold emails at scale using AI"
+    meta_keywords: List[str] = ["cold email", "email generator", "AI", "outreach"]
+    og_image: Optional[str] = None
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+# Token Response
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
