@@ -62,6 +62,7 @@ class UserResponse(BaseModel):
     credits: int
     current_plan: PlanType
     api_key: Optional[str]
+    is_active: bool
     created_at: datetime
 
 # Plan Models
