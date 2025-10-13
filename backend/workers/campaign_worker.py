@@ -55,6 +55,29 @@ async def _process_campaign_async(campaign_id: str, db_name: str):
                 {"$set": {"credits_used": processed_count}}
             )
         
+        # Update campaign status based on orchestrator result
+        final_status = "completed" if result.get('status') == 'completed' else "failed"
+        await db.campaigns.update_one(
+            {"id": campaign_id},
+            {"$set": {
+                "status": final_status,
+                "processed_recipients": processed_count,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # Update job status
+        if campaign.get('job_id'):
+            await db.jobs.update_one(
+                {"id": campaign['job_id']},
+                {"$set": {
+                    "status": "finished" if final_status == "completed" else "failed",
+                    "progress": 100 if final_status == "completed" else 0,
+                    "completed_tasks": processed_count,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }}
+            )
+        
         logger.info(f"Campaign {campaign_id} processed via orchestrator: {result}")
         
     except Exception as e:
