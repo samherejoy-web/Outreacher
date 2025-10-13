@@ -221,7 +221,7 @@ backend:
     file: "/app/backend/services/scraper_service.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: true
         agent: "testing"
@@ -229,6 +229,9 @@ backend:
       - working: "NA"
         agent: "main"
         comment: "Need to test if BrightData is being used by Draft Agent for hyper-personalization. This was requested by user."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: BrightData integration confirmed working with Draft Agent. Scraping is initiated for both LinkedIn profiles and company websites. Scraped data is stored in recipients.scraped_data field. Fixed MongoDB storage issues. Email generation uses scraped data for hyper-personalization."
   
   - task: "Groq Email Generation Integration"
     implemented: true
