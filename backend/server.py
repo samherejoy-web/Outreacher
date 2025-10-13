@@ -414,6 +414,195 @@ async def revoke_api_key(key: str, current_user: User = Depends(get_current_user
     
     return {"success": True, "message": "API key revoked"}
 
+
+# ==================== GMAIL INTEGRATION ENDPOINTS ====================
+
+from services.gmail_service import GmailService
+
+@api_router.get("/gmail/auth-url", response_model=dict)
+async def get_gmail_auth_url(current_user: User = Depends(get_current_user)):
+    """Get Gmail OAuth authorization URL"""
+    try:
+        # Use frontend URL from environment or construct it
+        frontend_url = config.FRONTEND_URL if hasattr(config, 'FRONTEND_URL') else "http://localhost:3000"
+        redirect_uri = f"{frontend_url}/gmail/callback"
+        
+        # Use user ID as state for security
+        state = current_user.id
+        
+        auth_url = GmailService.get_auth_url(state, redirect_uri)
+        
+        return {
+            "auth_url": auth_url,
+            "state": state
+        }
+    except Exception as e:
+        logger.error(f"Error generating Gmail auth URL: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate authorization URL")
+
+@api_router.post("/gmail/callback", response_model=GmailAccountResponse)
+async def gmail_oauth_callback(
+    code: str,
+    state: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Handle Gmail OAuth callback"""
+    try:
+        # Verify state matches user ID
+        if state != current_user.id:
+            raise HTTPException(status_code=400, detail="Invalid state parameter")
+        
+        db_instance = database.get_db()
+        
+        # Exchange code for tokens
+        frontend_url = config.FRONTEND_URL if hasattr(config, 'FRONTEND_URL') else "http://localhost:3000"
+        redirect_uri = f"{frontend_url}/gmail/callback"
+        
+        token_data = await GmailService.exchange_code_for_tokens(code, redirect_uri)
+        
+        # Check if account already exists
+        existing_account = await db_instance.gmail_accounts.find_one({
+            "user_id": current_user.id,
+            "email": token_data['email']
+        })
+        
+        if existing_account:
+            # Update existing account
+            await db_instance.gmail_accounts.update_one(
+                {"id": existing_account['id']},
+                {
+                    "$set": {
+                        "access_token": token_data['access_token'],
+                        "refresh_token": token_data['refresh_token'],
+                        "token_expiry": token_data['token_expiry'],
+                        "is_active": True,
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }
+                }
+            )
+            account_id = existing_account['id']
+        else:
+            # Create new account
+            from models import GmailAccount
+            gmail_account = GmailAccount(
+                user_id=current_user.id,
+                email=token_data['email'],
+                access_token=token_data['access_token'],
+                refresh_token=token_data['refresh_token'],
+                token_expiry=datetime.fromisoformat(token_data['token_expiry']) if token_data['token_expiry'] else datetime.now(timezone.utc)
+            )
+            
+            account_dict = gmail_account.model_dump()
+            account_dict['created_at'] = account_dict['created_at'].isoformat()
+            account_dict['updated_at'] = account_dict['updated_at'].isoformat()
+            account_dict['token_expiry'] = account_dict['token_expiry'].isoformat()
+            
+            await db_instance.gmail_accounts.insert_one(account_dict)
+            account_id = gmail_account.id
+        
+        # Return account info
+        account = await db_instance.gmail_accounts.find_one({"id": account_id})
+        return GmailAccountResponse(
+            id=account['id'],
+            email=account['email'],
+            is_active=account['is_active'],
+            created_at=datetime.fromisoformat(account['created_at']) if isinstance(account['created_at'], str) else account['created_at']
+        )
+        
+    except Exception as e:
+        logger.error(f"Error in Gmail OAuth callback: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to connect Gmail account: {str(e)}")
+
+@api_router.get("/gmail/accounts", response_model=List[GmailAccountResponse])
+async def get_gmail_accounts(current_user: User = Depends(get_current_user)):
+    """Get user's connected Gmail accounts"""
+    db_instance = database.get_db()
+    
+    accounts = await db_instance.gmail_accounts.find(
+        {"user_id": current_user.id, "is_active": True},
+        {"_id": 0, "access_token": 0, "refresh_token": 0}
+    ).to_list(100)
+    
+    for account in accounts:
+        if isinstance(account.get('created_at'), str):
+            account['created_at'] = datetime.fromisoformat(account['created_at'])
+    
+    return [GmailAccountResponse(**account) for account in accounts]
+
+@api_router.delete("/gmail/accounts/{account_id}", response_model=dict)
+async def disconnect_gmail_account(
+    account_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Disconnect a Gmail account"""
+    db_instance = database.get_db()
+    
+    # Verify account ownership
+    account = await db_instance.gmail_accounts.find_one({
+        "id": account_id,
+        "user_id": current_user.id
+    })
+    
+    if not account:
+        raise HTTPException(status_code=404, detail="Gmail account not found")
+    
+    # Soft delete - set is_active to False
+    await db_instance.gmail_accounts.update_one(
+        {"id": account_id},
+        {"$set": {"is_active": False, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"success": True, "message": "Gmail account disconnected"}
+
+@api_router.post("/gmail/create-drafts", response_model=GmailDraftResponse)
+async def create_gmail_drafts(
+    draft_request: GmailDraftRequest,
+    current_user: User = Depends(get_current_user)
+):
+    """Create Gmail drafts for selected recipients"""
+    db_instance = database.get_db()
+    
+    # Verify account ownership
+    account = await db_instance.gmail_accounts.find_one({
+        "id": draft_request.account_id,
+        "user_id": current_user.id,
+        "is_active": True
+    })
+    
+    if not account:
+        raise HTTPException(status_code=404, detail="Gmail account not found")
+    
+    # Verify campaign ownership
+    campaign = await db_instance.campaigns.find_one({
+        "id": draft_request.campaign_id,
+        "user_id": current_user.id
+    })
+    
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    
+    # Get recipients
+    recipient_ids = draft_request.recipient_ids[:500]  # Limit to 500
+    recipients = await db_instance.recipients.find(
+        {
+            "id": {"$in": recipient_ids},
+            "campaign_id": draft_request.campaign_id
+        },
+        {"_id": 0}
+    ).to_list(500)
+    
+    if not recipients:
+        raise HTTPException(status_code=404, detail="No recipients found")
+    
+    # Create drafts
+    results = await GmailService.create_drafts_bulk(
+        db_instance,
+        draft_request.account_id,
+        recipients
+    )
+    
+    return GmailDraftResponse(**results)
+
 # ==================== ADMIN ENDPOINTS ====================
 
 @api_router.get("/admin/users", response_model=List[UserResponse])
