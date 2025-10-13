@@ -15,8 +15,12 @@ class EmailGeneratorService:
         recipient_data: Dict[str, Any],
         tone: str,
         intent: str
-    ) -> str:
-        """Generate personalized cold email using Groq API"""
+    ) -> Dict[str, str]:
+        """Generate personalized cold email using Groq API
+        
+        Returns:
+            Dict with 'subject' and 'body' keys
+        """
         try:
             # Import Groq client
             from groq import AsyncGroq
@@ -67,11 +71,55 @@ Generate the email now:"""
             )
             
             email_content = response.choices[0].message.content
-            return email_content
+            
+            # Parse subject and body
+            subject, body = EmailGeneratorService._parse_email_content(email_content)
+            
+            return {
+                "subject": subject,
+                "body": body,
+                "full_content": email_content
+            }
             
         except Exception as e:
             logger.error(f"Error generating email: {e}")
-            return f"Error generating email: {str(e)}"
+            return {
+                "subject": "Error generating subject",
+                "body": f"Error generating email: {str(e)}",
+                "full_content": f"Error: {str(e)}"
+            }
+    
+    @staticmethod
+    def _parse_email_content(content: str) -> tuple:
+        """Parse email content to extract subject and body"""
+        try:
+            lines = content.strip().split('\n')
+            subject = ""
+            body_lines = []
+            
+            for i, line in enumerate(lines):
+                if line.strip().lower().startswith('subject:'):
+                    subject = line.split(':', 1)[1].strip()
+                elif subject and line.strip():  # After subject is found, rest is body
+                    body_lines.append(line)
+                elif not subject and i > 0:  # If no subject found, everything is body
+                    body_lines.append(line)
+            
+            body = '\n'.join(body_lines).strip()
+            
+            # If no subject was extracted, use first line or default
+            if not subject:
+                if body_lines:
+                    subject = body_lines[0][:100]
+                    body = '\n'.join(body_lines[1:]).strip()
+                else:
+                    subject = "Your personalized email"
+            
+            return subject, body
+            
+        except Exception as e:
+            logger.error(f"Error parsing email content: {e}")
+            return "Personalized Outreach", content
     
     @staticmethod
     def _build_sender_context(sender_profile: Dict[str, Any]) -> str:
