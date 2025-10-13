@@ -81,45 +81,63 @@ class CompanyScraperAgent(BaseAgent):
     
     async def execute(self, state: AgentState) -> AgentState:
         """Scrape company websites for all recipients and sender"""
-        self.validate_input(state, ["recipients", "sender_profile", "campaign_id"])
-        
-        recipients = state.get("recipients", [])
-        sender_profile = state.get("sender_profile", {})
-        
-        # Scrape sender's company
-        sender_company_data = {}
-        if sender_profile.get('company_url'):
-            self.logger.info(f"Scraping sender company: {sender_profile['company_url']}")
-            sender_company_data = await ScraperService.scrape_website(sender_profile['company_url'])
-            state.update("sender_company_data", sender_company_data)
-        
-        # Scrape recipient companies
-        company_urls = []
-        recipient_map = {}
-        
-        for recipient in recipients:
-            if recipient.get('company_domain'):
-                company_urls.append(recipient['company_domain'])
-                recipient_map[recipient['company_domain']] = recipient['id']
-        
-        self.logger.info(f"Scraping {len(company_urls)} company websites")
-        
-        if company_urls:
-            results = await ScraperService.scrape_multiple_websites(company_urls)
+        try:
+            self.validate_input(state, ["recipients", "sender_profile", "campaign_id"])
             
-            state.update("company_scrape_results", results)
-            state.update("company_count", len(company_urls))
+            recipients = state.get("recipients", [])
+            sender_profile = state.get("sender_profile", {})
             
-            # Store results in database
-            for i, url in enumerate(company_urls):
-                recipient_id = recipient_map.get(url)
-                if recipient_id and i < len(results):
-                    await self.db.recipients.update_one(
-                        {"id": recipient_id},
-                        {"$set": {"scraped_data.company_data": results[i]}}
-                    )
-        else:
-            self.logger.info("No company URLs to scrape")
+            # Scrape sender's company
+            sender_company_data = {}
+            if sender_profile.get('company_url'):
+                try:
+                    self.logger.info(f"Scraping sender company: {sender_profile['company_url']}")
+                    sender_company_data = await ScraperService.scrape_website(sender_profile['company_url'])
+                    state.update("sender_company_data", sender_company_data)
+                except Exception as e:
+                    self.logger.warning(f"Failed to scrape sender company: {e}")
+            
+            # Scrape recipient companies
+            company_urls = []
+            recipient_map = {}
+            
+            for recipient in recipients:
+                if recipient.get('company_domain'):
+                    company_urls.append(recipient['company_domain'])
+                    recipient_map[recipient['company_domain']] = recipient['id']
+            
+            self.logger.info(f"Scraping {len(company_urls)} company websites")
+            
+            if company_urls:
+                try:
+                    results = await ScraperService.scrape_multiple_websites(company_urls)
+                    
+                    state.update("company_scrape_results", results)
+                    state.update("company_count", len(company_urls))
+                    
+                    # Store results in database
+                    for i, url in enumerate(company_urls):
+                        recipient_id = recipient_map.get(url)
+                        if recipient_id and i < len(results):
+                            try:
+                                await self.db.recipients.update_one(
+                                    {"id": recipient_id},
+                                    {"$set": {"scraped_data.company_data": results[i]}}
+                                )
+                            except Exception as e:
+                                self.logger.warning(f"Failed to store company data for {recipient_id}: {e}")
+                except Exception as e:
+                    self.logger.warning(f"Company scraping failed, continuing without scraped data: {e}")
+                    state.update("company_scrape_results", [])
+                    state.update("company_count", 0)
+            else:
+                self.logger.info("No company URLs to scrape")
+                state.update("company_count", 0)
+            
+            return state
+        except Exception as e:
+            # Don't fail the entire pipeline for scraping issues
+            self.logger.warning(f"CompanyScraperAgent encountered error but continuing: {e}")
+            state.update("company_scrape_results", [])
             state.update("company_count", 0)
-        
-        return state
+            return state
