@@ -121,9 +121,14 @@ class CompanyScraperAgent(BaseAgent):
                         recipient_id = recipient_map.get(url)
                         if recipient_id and i < len(results):
                             try:
+                                # Get existing scraped_data or initialize
+                                existing_recipient = await self.db.recipients.find_one({"id": recipient_id})
+                                scraped_data = existing_recipient.get("scraped_data", {}) if existing_recipient else {}
+                                scraped_data["company_data"] = results[i]
+                                
                                 await self.db.recipients.update_one(
                                     {"id": recipient_id},
-                                    {"$set": {"scraped_data.company_data": results[i]}}
+                                    {"$set": {"scraped_data": scraped_data}}
                                 )
                             except Exception as e:
                                 self.logger.warning(f"Failed to store company data for {recipient_id}: {e}")
