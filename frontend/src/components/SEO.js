@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import api from '../utils/api';
 
 const SEO = ({ 
   title, 
@@ -9,26 +8,17 @@ const SEO = ({
   ogImage,
   canonicalUrl 
 }) => {
-  const [seoSettings, setSeoSettings] = useState(null);
+  // Default SEO values
+  const defaultTitle = 'OutreachHub - AI-Powered Cold Email Generator';
+  const defaultDescription = 'Generate hyper-personalized cold emails at scale using AI';
+  const defaultKeywords = 'cold email, email generator, AI, outreach, personalization, sales';
+  const defaultOgImage = 'https://outreachhub.com/og-image.jpg';
 
-  useEffect(() => {
-    // Fetch SEO settings from backend
-    const fetchSEO = async () => {
-      try {
-        const response = await api.get('/admin/seo');
-        setSeoSettings(response.data);
-      } catch (error) {
-        // Use defaults if fetch fails
-      }
-    };
-    fetchSEO();
-  }, []);
-
-  const finalTitle = title || seoSettings?.meta_title || 'OutreachHub - AI-Powered Cold Email Generator';
-  const finalDescription = description || seoSettings?.meta_description || 'Generate hyper-personalized cold emails at scale using AI';
-  const finalKeywords = keywords || seoSettings?.meta_keywords?.join(', ') || 'cold email, email generator, AI, outreach';
-  const finalOgImage = ogImage || seoSettings?.og_image || 'https://outreachhub.com/og-image.jpg';
-  const finalCanonicalUrl = canonicalUrl || window.location.href;
+  const finalTitle = title || defaultTitle;
+  const finalDescription = description || defaultDescription;
+  const finalKeywords = keywords || defaultKeywords;
+  const finalOgImage = ogImage || defaultOgImage;
+  const finalCanonicalUrl = canonicalUrl || (typeof window !== 'undefined' ? window.location.href : '');
 
   return (
     <Helmet>
@@ -36,13 +26,13 @@ const SEO = ({
       <title>{finalTitle}</title>
       <meta name="description" content={finalDescription} />
       <meta name="keywords" content={finalKeywords} />
-      <link rel="canonical" href={finalCanonicalUrl} />
+      {finalCanonicalUrl && <link rel="canonical" href={finalCanonicalUrl} />}
 
       {/* Open Graph Tags */}
       <meta property="og:title" content={finalTitle} />
       <meta property="og:description" content={finalDescription} />
       <meta property="og:image" content={finalOgImage} />
-      <meta property="og:url" content={finalCanonicalUrl} />
+      {finalCanonicalUrl && <meta property="og:url" content={finalCanonicalUrl} />}
       <meta property="og:type" content="website" />
 
       {/* Twitter Card Tags */}
