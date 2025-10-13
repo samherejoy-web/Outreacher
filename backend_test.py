@@ -932,7 +932,12 @@ Content-Type: text/csv\r
             await self.test_list_api_keys()
             await self.test_api_key_authentication()
             
-            # Test 4: Campaign Creation and Processing
+            # Test 4: CSV Upload with Email Field
+            logger.info("\n📄 Testing CSV Upload with Email Field...")
+            await self.test_csv_template_download()
+            await self.test_csv_upload_with_email_field()
+            
+            # Test 5: Campaign Creation and Processing
             logger.info("\n📧 Testing Campaign Creation and Processing...")
             await self.test_create_campaign()
             await self.test_get_campaigns()
@@ -943,17 +948,29 @@ Content-Type: text/csv\r
             await self.test_campaign_processing_completion()
             await self.test_campaign_recipients_with_emails()
             
-            # Test 5: Redis and Worker
+            # Test 6: Email Generation Enhancements
+            logger.info("\n✉️ Testing Email Generation Enhancements...")
+            await self.test_email_subject_body_separation()
+            await self.test_brightdata_personalization()
+            
+            # Test 7: Gmail Integration
+            logger.info("\n📬 Testing Gmail Integration...")
+            await self.test_gmail_oauth_credentials()
+            await self.test_gmail_auth_url_generation()
+            await self.test_gmail_accounts_endpoint()
+            await self.test_gmail_draft_creation_endpoint()
+            
+            # Test 8: Redis and Worker
             logger.info("\n🔄 Testing Redis and Worker...")
             await self.test_redis_connection()
             await self.test_rq_worker_logs()
             
-            # Test 6: Integration Configuration
+            # Test 9: Integration Configuration
             logger.info("\n🔗 Testing Integration Configuration...")
             await self.test_brightdata_integration()
             await self.test_groq_integration()
             
-            # Test 7: Admin Endpoints
+            # Test 10: Admin Endpoints
             logger.info("\n👑 Testing Admin Endpoints...")
             await self.test_admin_login()
             await self.test_admin_enhanced_stats()
