@@ -47,10 +47,12 @@ class ProfileScraperAgent(BaseAgent):
                         recipient_id = recipient_map.get(url)
                         if recipient_id and i < len(results):
                             try:
-                                # Initialize scraped_data if it doesn't exist
+                                # BrightData returns snapshot_id, not actual data
+                                # For now, store the scraping request info
+                                scraped_data = {"linkedin_scraping_initiated": True, "linkedin_results": results[i]}
                                 await self.db.recipients.update_one(
                                     {"id": recipient_id},
-                                    {"$set": {"scraped_data": {"linkedin_data": results[i]}}}
+                                    {"$set": {"scraped_data": scraped_data}}
                                 )
                             except Exception as e:
                                 self.logger.warning(f"Failed to store LinkedIn data for {recipient_id}: {e}")
