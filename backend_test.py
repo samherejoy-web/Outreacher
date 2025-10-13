@@ -66,8 +66,15 @@ class OutreachHubTester:
             "api_keys": {"passed": 0, "failed": 0, "details": []},
             "campaigns": {"passed": 0, "failed": 0, "details": []},
             "integrations": {"passed": 0, "failed": 0, "details": []},
-            "redis_worker": {"passed": 0, "failed": 0, "details": []}
+            "redis_worker": {"passed": 0, "failed": 0, "details": []},
+            "admin_endpoints": {"passed": 0, "failed": 0, "details": []}
         }
+        
+        # Admin credentials
+        self.admin_email = "admin@outreachhub.com"
+        self.admin_password = "Admin@123"
+        self.admin_token = None
+        self.regular_user_id = None
 
     async def setup_session(self):
         """Setup aiohttp session"""
