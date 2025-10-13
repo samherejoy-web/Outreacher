@@ -7,7 +7,9 @@ import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { toast } from 'sonner';
-import { ArrowLeft, RefreshCw, Download, Clock, CheckCircle } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Download, Clock, CheckCircle, Mail, Settings } from 'lucide-react';
+import GmailAccountManager from '../components/GmailAccountManager';
+import GmailDraftCreator from '../components/GmailDraftCreator';
 
 const CampaignDetail = () => {
   const { id } = useParams();
