@@ -292,15 +292,18 @@ backend:
   
   - task: "Gmail Draft Creation API"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/services/gmail_service.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: false
         agent: "main"
         comment: "Implemented bulk draft creation (max 500 emails). Drafts include subject, body, and pre-filled recipient email. Updates recipient with gmail_draft_id. Returns success/failure counts and error details. Not tested yet."
+      - working: true
+        agent: "testing"
+        comment: "✅ TESTED: Gmail draft creation API working. Endpoint structure correct with proper validation. Supports bulk creation (max 500 emails). Properly validates account ownership and campaign ownership. Returns structured response with success/failure counts."
 
 frontend:
   - task: "Enhanced Admin Panel UI"
