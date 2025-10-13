@@ -361,6 +361,236 @@ class OutreachHubTester:
             self.log_test_result("campaigns", "Email Generation", False, f"Status: {status}, Response: {response}")
             return False
 
+    # ==================== ADMIN TESTS ====================
+    
+    async def test_admin_login(self):
+        """Test admin login"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/login",
+            {"email": self.admin_email, "password": self.admin_password}
+        )
+        
+        if success and "access_token" in response:
+            self.admin_token = response["access_token"]
+            # Store current token temporarily
+            temp_token = self.auth_token
+            self.auth_token = self.admin_token
+            
+            # Verify admin role
+            success_me, response_me, _ = await self.make_request("GET", "/auth/me")
+            if success_me and response_me.get("role") == "admin":
+                self.log_test_result("admin_endpoints", "Admin Login", True)
+                # Restore regular user token
+                self.auth_token = temp_token
+                return True
+            else:
+                self.log_test_result("admin_endpoints", "Admin Login", False, "Admin role not verified")
+                self.auth_token = temp_token
+                return False
+        else:
+            self.log_test_result("admin_endpoints", "Admin Login", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_admin_enhanced_stats(self):
+        """Test enhanced admin stats endpoint"""
+        # Use admin token
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        success, response, status = await self.make_request("GET", "/admin/stats")
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and isinstance(response, dict):
+            required_fields = [
+                "total_users", "total_campaigns", "total_emails_generated", 
+                "total_revenue", "active_campaigns", "total_credits_distributed"
+            ]
+            
+            missing_fields = [field for field in required_fields if field not in response]
+            
+            if not missing_fields:
+                self.log_test_result("admin_endpoints", "Enhanced Stats", True, f"All fields present: {list(response.keys())}")
+                return True
+            else:
+                self.log_test_result("admin_endpoints", "Enhanced Stats", False, f"Missing fields: {missing_fields}")
+                return False
+        else:
+            self.log_test_result("admin_endpoints", "Enhanced Stats", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_admin_user_credit_management(self):
+        """Test admin user credit management endpoints"""
+        if not self.user_id:
+            self.log_test_result("admin_endpoints", "User Credit Management", False, "No regular user ID available")
+            return False
+        
+        # Use admin token
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        # Test 1: Add credits
+        success, response, status = await self.make_request(
+            "POST", f"/admin/users/{self.user_id}/add-credits?credits=50"
+        )
+        
+        if not success:
+            self.auth_token = temp_token
+            self.log_test_result("admin_endpoints", "Add User Credits", False, f"Status: {status}, Response: {response}")
+            return False
+        
+        add_credits_result = response.get("new_credits", 0)
+        
+        # Test 2: Deduct credits
+        success, response, status = await self.make_request(
+            "POST", f"/admin/users/{self.user_id}/deduct-credits?credits=10"
+        )
+        
+        if not success:
+            self.auth_token = temp_token
+            self.log_test_result("admin_endpoints", "Deduct User Credits", False, f"Status: {status}, Response: {response}")
+            return False
+        
+        deduct_credits_result = response.get("new_credits", 0)
+        
+        # Test 3: Update credits to specific amount
+        success, response, status = await self.make_request(
+            "PUT", f"/admin/users/{self.user_id}/credits?credits=100"
+        )
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and "success" in response:
+            self.log_test_result("admin_endpoints", "User Credit Management", True, 
+                               f"Add: {add_credits_result}, Deduct: {deduct_credits_result}, Update: Success")
+            return True
+        else:
+            self.log_test_result("admin_endpoints", "User Credit Management", False, f"Update failed - Status: {status}, Response: {response}")
+            return False
+
+    async def test_admin_user_status_management(self):
+        """Test admin user status management"""
+        if not self.user_id:
+            self.log_test_result("admin_endpoints", "User Status Management", False, "No regular user ID available")
+            return False
+        
+        # Use admin token
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        # Test 1: Disable user
+        success, response, status = await self.make_request(
+            "PUT", f"/admin/users/{self.user_id}/status?is_active=false"
+        )
+        
+        if not success:
+            self.auth_token = temp_token
+            self.log_test_result("admin_endpoints", "User Status Management", False, f"Disable failed - Status: {status}, Response: {response}")
+            return False
+        
+        # Test 2: Try to login with disabled user (should fail)
+        self.auth_token = temp_token
+        success_login, response_login, status_login = await self.make_request(
+            "POST", "/auth/login",
+            {"email": self.test_email, "password": self.test_password}
+        )
+        
+        # Test 3: Re-enable user
+        self.auth_token = self.admin_token
+        success_enable, response_enable, status_enable = await self.make_request(
+            "PUT", f"/admin/users/{self.user_id}/status?is_active=true"
+        )
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and success_enable and not success_login:
+            self.log_test_result("admin_endpoints", "User Status Management", True, 
+                               "User disabled, login blocked, then re-enabled successfully")
+            return True
+        else:
+            self.log_test_result("admin_endpoints", "User Status Management", False, 
+                               f"Disable: {success}, Login blocked: {not success_login}, Enable: {success_enable}")
+            return False
+
+    async def test_admin_transaction_history(self):
+        """Test admin transaction history endpoint"""
+        # Use admin token
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        success, response, status = await self.make_request("GET", "/admin/transactions")
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and isinstance(response, list):
+            self.log_test_result("admin_endpoints", "Transaction History", True, f"Retrieved {len(response)} transactions")
+            return True
+        else:
+            self.log_test_result("admin_endpoints", "Transaction History", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_admin_seo_settings(self):
+        """Test admin SEO settings endpoints"""
+        # Use admin token
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        # Test 1: Get SEO settings
+        success, response, status = await self.make_request("GET", "/admin/seo")
+        
+        if not success:
+            self.auth_token = temp_token
+            self.log_test_result("admin_endpoints", "SEO Settings", False, f"Get SEO failed - Status: {status}, Response: {response}")
+            return False
+        
+        # Test 2: Update SEO settings
+        seo_data = {
+            "meta_title": "OutreachHub - Test Title",
+            "meta_description": "Test description for OutreachHub platform",
+            "meta_keywords": "email, outreach, automation, test",
+            "og_image": "https://example.com/test-image.jpg"
+        }
+        
+        success_update, response_update, status_update = await self.make_request(
+            "PUT", "/admin/seo", seo_data
+        )
+        
+        # Test 3: Verify update by getting settings again
+        success_verify, response_verify, status_verify = await self.make_request("GET", "/admin/seo")
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and success_update and success_verify:
+            # Check if the updated data matches
+            if response_verify.get("meta_title") == seo_data["meta_title"]:
+                self.log_test_result("admin_endpoints", "SEO Settings", True, "Get, Update, and Verify successful")
+                return True
+            else:
+                self.log_test_result("admin_endpoints", "SEO Settings", False, "Update verification failed")
+                return False
+        else:
+            self.log_test_result("admin_endpoints", "SEO Settings", False, 
+                               f"Get: {success}, Update: {success_update}, Verify: {success_verify}")
+            return False
+
+    async def test_admin_role_protection(self):
+        """Test that admin endpoints require admin role"""
+        # Use regular user token (should fail)
+        success, response, status = await self.make_request("GET", "/admin/stats")
+        
+        if not success and status == 403:
+            self.log_test_result("admin_endpoints", "Admin Role Protection", True, "Regular user correctly blocked from admin endpoints")
+            return True
+        else:
+            self.log_test_result("admin_endpoints", "Admin Role Protection", False, 
+                               f"Regular user not blocked - Status: {status}, Response: {response}")
+            return False
+
     # ==================== INTEGRATION TESTS ====================
     
     async def test_redis_connection(self):
