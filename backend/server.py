@@ -351,6 +351,7 @@ async def upload_csv(
             recipients.append({
                 "first_name": row.get('FirstName', ''),
                 "last_name": row.get('LastName', ''),
+                "email": row.get('Email', ''),
                 "company_domain": row.get('CompanyDomain', ''),
                 "linkedin_url": row.get('LinkedInURL', ''),
                 "job_title": row.get('JobTitle', ''),
@@ -370,10 +371,11 @@ async def download_csv_template():
     """Get CSV template structure"""
     return {
         "template": {
-            "fields": ["FirstName", "LastName", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"],
+            "fields": ["FirstName", "LastName", "Email", "CompanyDomain", "LinkedInURL", "JobTitle", "Industry"],
             "example": {
                 "FirstName": "John",
                 "LastName": "Doe",
+                "Email": "john.doe@example.com",
                 "CompanyDomain": "example.com",
                 "LinkedInURL": "https://www.linkedin.com/in/johndoe/",
                 "JobTitle": "CEO",
