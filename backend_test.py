@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""
+OutreachHub Backend API Test Suite
+Tests all backend functionality including authentication, credits, API keys, campaigns, and integrations.
+"""
+
+import asyncio
+import aiohttp
+import json
+import time
+import os
+from typing import Dict, Any, Optional
+import logging
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+class OutreachHubTester:
+    def __init__(self):
+        # Get backend URL from frontend .env
+        with open('/app/frontend/.env', 'r') as f:
+            for line in f:
+                if line.startswith('REACT_APP_BACKEND_URL='):
+                    self.base_url = line.split('=')[1].strip()
+                    break
+        else:
+            self.base_url = "https://outreach-builder.preview.emergentagent.com"
+        
+        self.api_url = f"{self.base_url}/api"
+        self.session = None
+        self.auth_token = None
+        self.api_key = None
+        self.user_id = None
+        self.campaign_id = None
+        
+        # Test data
+        self.test_email = "test@example.com"
+        self.test_password = "Test123!"
+        
+        # Test recipients
+        self.test_recipients = [
+            {
+                "first_name": "Elad",
+                "last_name": "Moshe",
+                "company_domain": "microsoft.com",
+                "linkedin_url": "https://www.linkedin.com/in/elad-moshe-05a90413/",
+                "job_title": "Software Engineer",
+                "industry": "Technology"
+            },
+            {
+                "first_name": "Jonathan",
+                "last_name": "Myrvik",
+                "company_domain": "google.com",
+                "linkedin_url": "https://www.linkedin.com/in/jonathan-myrvik-3baa01109",
+                "job_title": "Product Manager",
+                "industry": "Technology"
+            }
+        ]
+        
+        self.test_results = {
+            "authentication": {"passed": 0, "failed": 0, "details": []},
+            "credits_and_plans": {"passed": 0, "failed": 0, "details": []},
+            "api_keys": {"passed": 0, "failed": 0, "details": []},
+            "campaigns": {"passed": 0, "failed": 0, "details": []},
+            "integrations": {"passed": 0, "failed": 0, "details": []},
+            "redis_worker": {"passed": 0, "failed": 0, "details": []}
+        }
+
+    async def setup_session(self):
+        """Setup aiohttp session"""
+        self.session = aiohttp.ClientSession()
+
+    async def cleanup_session(self):
+        """Cleanup aiohttp session"""
+        if self.session:
+            await self.session.close()
+
+    def log_test_result(self, category: str, test_name: str, success: bool, details: str = ""):
+        """Log test result"""
+        if success:
+            self.test_results[category]["passed"] += 1
+            logger.info(f"✅ {test_name}: PASSED")
+        else:
+            self.test_results[category]["failed"] += 1
+            logger.error(f"❌ {test_name}: FAILED - {details}")
+        
+        self.test_results[category]["details"].append({
+            "test": test_name,
+            "success": success,
+            "details": details
+        })
+
+    async def make_request(self, method: str, endpoint: str, data: Dict = None, headers: Dict = None, use_api_key: bool = False) -> tuple:
+        """Make HTTP request and return (success, response_data, status_code)"""
+        url = f"{self.api_url}{endpoint}"
+        
+        request_headers = {"Content-Type": "application/json"}
+        if headers:
+            request_headers.update(headers)
+        
+        if use_api_key and self.api_key:
+            request_headers["X-API-Key"] = self.api_key
+        elif self.auth_token and not use_api_key:
+            request_headers["Authorization"] = f"Bearer {self.auth_token}"
+        
+        try:
+            async with self.session.request(method, url, json=data, headers=request_headers) as response:
+                try:
+                    response_data = await response.json()
+                except:
+                    response_data = await response.text()
+                
+                return response.status < 400, response_data, response.status
+        except Exception as e:
+            logger.error(f"Request failed: {e}")
+            return False, str(e), 0
+
+    # ==================== AUTHENTICATION TESTS ====================
+    
+    async def test_user_registration(self):
+        """Test user registration"""
+        # First, try to delete existing user (ignore if fails)
+        try:
+            await self.cleanup_test_user()
+        except:
+            pass
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/register",
+            {"email": self.test_email, "password": self.test_password}
+        )
+        
+        if success and "access_token" in response:
+            self.auth_token = response["access_token"]
+            self.user_id = response["user"]["id"]
+            self.log_test_result("authentication", "User Registration", True)
+            return True
+        else:
+            self.log_test_result("authentication", "User Registration", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_user_login(self):
+        """Test user login"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/login",
+            {"email": self.test_email, "password": self.test_password}
+        )
+        
+        if success and "access_token" in response:
+            self.auth_token = response["access_token"]
+            self.user_id = response["user"]["id"]
+            self.log_test_result("authentication", "User Login", True)
+            return True
+        else:
+            self.log_test_result("authentication", "User Login", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_get_current_user(self):
+        """Test /api/auth/me endpoint"""
+        success, response, status = await self.make_request("GET", "/auth/me")
+        
+        if success and "email" in response and response["email"] == self.test_email:
+            self.log_test_result("authentication", "Get Current User", True)
+            return True
+        else:
+            self.log_test_result("authentication", "Get Current User", False, f"Status: {status}, Response: {response}")
+            return False
+
+    # ==================== CREDITS AND PLANS TESTS ====================
+    
+    async def test_initial_credits(self):
+        """Test that user gets 20 free credits on signup"""
+        success, response, status = await self.make_request("GET", "/users/credits")
+        
+        if success and response.get("credits") == 20:
+            self.log_test_result("credits_and_plans", "Initial Free Credits (20)", True)
+            return True
+        else:
+            self.log_test_result("credits_and_plans", "Initial Free Credits (20)", False, f"Credits: {response.get('credits')}, Expected: 20")
+            return False
+
+    async def test_get_plans(self):
+        """Test getting available plans"""
+        success, response, status = await self.make_request("GET", "/plans")
+        
+        if success and isinstance(response, list) and len(response) > 0:
+            # Check if Free plan exists
+            free_plan = next((p for p in response if p.get("type") == "free"), None)
+            if free_plan and free_plan.get("credits") == 20:
+                self.log_test_result("credits_and_plans", "Get Available Plans", True)
+                return True
+            else:
+                self.log_test_result("credits_and_plans", "Get Available Plans", False, "Free plan not found or incorrect credits")
+                return False
+        else:
+            self.log_test_result("credits_and_plans", "Get Available Plans", False, f"Status: {status}, Response: {response}")
+            return False
+
+    # ==================== API KEY TESTS ====================
+    
+    async def test_create_api_key(self):
+        """Test creating an API key"""
+        success, response, status = await self.make_request(
+            "POST", "/api-keys",
+            {"name": "Test API Key"}
+        )
+        
+        if success and "key" in response and response["key"].startswith("oh_"):
+            self.api_key = response["key"]
+            self.log_test_result("api_keys", "Create API Key", True)
+            return True
+        else:
+            self.log_test_result("api_keys", "Create API Key", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_list_api_keys(self):
+        """Test listing API keys"""
+        success, response, status = await self.make_request("GET", "/api-keys")
+        
+        if success and isinstance(response, list) and len(response) > 0:
+            # Check if our created API key is in the list
+            found_key = any(key.get("key") == self.api_key for key in response)
+            if found_key:
+                self.log_test_result("api_keys", "List API Keys", True)
+                return True
+            else:
+                self.log_test_result("api_keys", "List API Keys", False, "Created API key not found in list")
+                return False
+        else:
+            self.log_test_result("api_keys", "List API Keys", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_api_key_authentication(self):
+        """Test API key authentication on /api/v1/credits endpoint"""
+        success, response, status = await self.make_request("GET", "/v1/credits", use_api_key=True)
+        
+        if success and "credits" in response and "user_id" in response:
+            self.log_test_result("api_keys", "API Key Authentication", True)
+            return True
+        else:
+            self.log_test_result("api_keys", "API Key Authentication", False, f"Status: {status}, Response: {response}")
+            return False
+
+    # ==================== CAMPAIGN TESTS ====================
+    
+    async def test_create_campaign(self):
+        """Test creating a campaign"""
+        campaign_data = {
+            "name": "Test Campaign",
+            "sender_profile": {
+                "company_url": "https://microsoft.com",
+                "linkedin_url": "https://www.linkedin.com/company/microsoft",
+                "text_input": "We are a leading technology company focused on innovation."
+            },
+            "tone": "professional",
+            "intent": "introduction",
+            "recipients": self.test_recipients
+        }
+        
+        success, response, status = await self.make_request("POST", "/campaigns", campaign_data)
+        
+        if success and "id" in response:
+            self.campaign_id = response["id"]
+            self.log_test_result("campaigns", "Create Campaign", True)
+            return True
+        else:
+            self.log_test_result("campaigns", "Create Campaign", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_get_campaigns(self):
+        """Test getting user campaigns"""
+        success, response, status = await self.make_request("GET", "/campaigns")
+        
+        if success and isinstance(response, list):
+            # Check if our created campaign is in the list
+            found_campaign = any(c.get("id") == self.campaign_id for c in response)
+            if found_campaign:
+                self.log_test_result("campaigns", "Get Campaigns", True)
+                return True
+            else:
+                self.log_test_result("campaigns", "Get Campaigns", False, "Created campaign not found in list")
+                return False
+        else:
+            self.log_test_result("campaigns", "Get Campaigns", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_campaign_progress(self):
+        """Test getting campaign progress"""
+        if not self.campaign_id:
+            self.log_test_result("campaigns", "Campaign Progress", False, "No campaign ID available")
+            return False
+        
+        success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/progress")
+        
+        if success and "campaign_id" in response and "status" in response:
+            self.log_test_result("campaigns", "Campaign Progress", True)
+            return True
+        else:
+            self.log_test_result("campaigns", "Campaign Progress", False, f"Status: {status}, Response: {response}")
+            return False
+
+    async def test_campaign_processing_completion(self):
+        """Test waiting for campaign processing to complete"""
+        if not self.campaign_id:
+            self.log_test_result("campaigns", "Campaign Processing", False, "No campaign ID available")
+            return False
+        
+        max_wait_time = 120  # 2 minutes
+        check_interval = 10   # 10 seconds
+        start_time = time.time()
+        
+        while time.time() - start_time < max_wait_time:
+            success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/progress")
+            
+            if success:
+                campaign_status = response.get("status", "")
+                logger.info(f"Campaign status: {campaign_status}, Progress: {response.get('progress', 0)}%")
+                
+                if campaign_status in ["completed", "failed"]:
+                    if campaign_status == "completed":
+                        self.log_test_result("campaigns", "Campaign Processing", True)
+                        return True
+                    else:
+                        self.log_test_result("campaigns", "Campaign Processing", False, f"Campaign failed: {response}")
+                        return False
+            
+            await asyncio.sleep(check_interval)
+        
+        self.log_test_result("campaigns", "Campaign Processing", False, "Timeout waiting for campaign completion")
+        return False
+
+    async def test_campaign_recipients_with_emails(self):
+        """Test that recipients have email_draft field populated"""
+        if not self.campaign_id:
+            self.log_test_result("campaigns", "Email Generation", False, "No campaign ID available")
+            return False
+        
+        success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/recipients")
+        
+        if success and isinstance(response, list):
+            # Check if recipients have email_draft populated
+            recipients_with_emails = [r for r in response if r.get("email_draft")]
+            
+            if len(recipients_with_emails) > 0:
+                self.log_test_result("campaigns", "Email Generation", True, f"{len(recipients_with_emails)} emails generated")
+                return True
+            else:
+                self.log_test_result("campaigns", "Email Generation", False, "No email drafts found in recipients")
+                return False
+        else:
+            self.log_test_result("campaigns", "Email Generation", False, f"Status: {status}, Response: {response}")
+            return False
+
+    # ==================== INTEGRATION TESTS ====================
+    
+    async def test_redis_connection(self):
+        """Test Redis connection"""
+        try:
+            import redis
+            r = redis.Redis(host='localhost', port=6379, db=0)
+            result = r.ping()
+            if result:
+                self.log_test_result("redis_worker", "Redis Connection", True)
+                return True
+            else:
+                self.log_test_result("redis_worker", "Redis Connection", False, "Redis ping failed")
+                return False
+        except Exception as e:
+            self.log_test_result("redis_worker", "Redis Connection", False, str(e))
+            return False
+
+    async def test_rq_worker_logs(self):
+        """Test RQ worker logs"""
+        try:
+            # Check if RQ worker log file exists and has recent entries
+            log_file = "/var/log/rq_worker.log"
+            if os.path.exists(log_file):
+                with open(log_file, 'r') as f:
+                    logs = f.read()
+                    if "Worker" in logs or "Job" in logs:
+                        self.log_test_result("redis_worker", "RQ Worker Logs", True)
+                        return True
+                    else:
+                        self.log_test_result("redis_worker", "RQ Worker Logs", False, "No worker activity in logs")
+                        return False
+            else:
+                self.log_test_result("redis_worker", "RQ Worker Logs", False, "RQ worker log file not found")
+                return False
+        except Exception as e:
+            self.log_test_result("redis_worker", "RQ Worker Logs", False, str(e))
+            return False
+
+    async def test_brightdata_integration(self):
+        """Test BrightData integration (check if scraping is triggered)"""
+        # This test checks if the BrightData API configuration is correct
+        # We can't test the actual API call without triggering real scraping
+        
+        # Check if environment variables are set
+        brightdata_key = os.environ.get('BRIGHTDATA_API_KEY')
+        brightdata_dataset = os.environ.get('BRIGHTDATA_DATASET_ID')
+        
+        if brightdata_key and brightdata_dataset:
+            # Check if the values match expected ones
+            expected_key = "8aa3ee6f3f01143fdf1a48780a9be99bba44c3fbc029815ba9194b4e4fd0529c"
+            expected_dataset = "gd_l1viktl72bvl7bjuj0"
+            
+            if brightdata_key == expected_key and brightdata_dataset == expected_dataset:
+                self.log_test_result("integrations", "BrightData Configuration", True)
+                return True
+            else:
+                self.log_test_result("integrations", "BrightData Configuration", False, "API key or dataset ID mismatch")
+                return False
+        else:
+            self.log_test_result("integrations", "BrightData Configuration", False, "Environment variables not set")
+            return False
+
+    async def test_groq_integration(self):
+        """Test Groq integration configuration"""
+        # Check if Groq API key is configured
+        groq_key = os.environ.get('GROQ_API_KEY')
+        
+        if groq_key:
+            expected_key = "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"
+            
+            if groq_key == expected_key:
+                self.log_test_result("integrations", "Groq Configuration", True)
+                return True
+            else:
+                self.log_test_result("integrations", "Groq Configuration", False, "API key mismatch")
+                return False
+        else:
+            self.log_test_result("integrations", "Groq Configuration", False, "Environment variable not set")
+            return False
+
+    # ==================== CLEANUP ====================
+    
+    async def cleanup_test_user(self):
+        """Cleanup test user (for cleanup purposes)"""
+        # This is a best-effort cleanup - we don't have a delete user endpoint
+        # so we'll just revoke the API key if it exists
+        if self.api_key:
+            try:
+                await self.make_request("DELETE", f"/api-keys/{self.api_key}")
+            except:
+                pass
+
+    # ==================== MAIN TEST RUNNER ====================
+    
+    async def run_all_tests(self):
+        """Run all backend tests"""
+        logger.info("🚀 Starting OutreachHub Backend API Tests")
+        logger.info(f"Backend URL: {self.api_url}")
+        
+        await self.setup_session()
+        
+        try:
+            # Test 1: Authentication Flow
+            logger.info("\n📝 Testing Authentication Flow...")
+            await self.test_user_registration()
+            await self.test_user_login()
+            await self.test_get_current_user()
+            
+            # Test 2: Credits and Plans
+            logger.info("\n💰 Testing Credits and Plans...")
+            await self.test_initial_credits()
+            await self.test_get_plans()
+            
+            # Test 3: API Key Management
+            logger.info("\n🔑 Testing API Key Management...")
+            await self.test_create_api_key()
+            await self.test_list_api_keys()
+            await self.test_api_key_authentication()
+            
+            # Test 4: Campaign Creation and Processing
+            logger.info("\n📧 Testing Campaign Creation and Processing...")
+            await self.test_create_campaign()
+            await self.test_get_campaigns()
+            await self.test_campaign_progress()
+            
+            # Wait for campaign processing
+            logger.info("\n⏳ Waiting for campaign processing...")
+            await self.test_campaign_processing_completion()
+            await self.test_campaign_recipients_with_emails()
+            
+            # Test 5: Redis and Worker
+            logger.info("\n🔄 Testing Redis and Worker...")
+            await self.test_redis_connection()
+            await self.test_rq_worker_logs()
+            
+            # Test 6: Integration Configuration
+            logger.info("\n🔗 Testing Integration Configuration...")
+            await self.test_brightdata_integration()
+            await self.test_groq_integration()
+            
+        finally:
+            await self.cleanup_session()
+        
+        # Print summary
+        self.print_test_summary()
+
+    def print_test_summary(self):
+        """Print test summary"""
+        logger.info("\n" + "="*60)
+        logger.info("📊 TEST SUMMARY")
+        logger.info("="*60)
+        
+        total_passed = 0
+        total_failed = 0
+        
+        for category, results in self.test_results.items():
+            passed = results["passed"]
+            failed = results["failed"]
+            total_passed += passed
+            total_failed += failed
+            
+            status = "✅" if failed == 0 else "❌"
+            logger.info(f"{status} {category.replace('_', ' ').title()}: {passed} passed, {failed} failed")
+            
+            # Show failed test details
+            if failed > 0:
+                for detail in results["details"]:
+                    if not detail["success"]:
+                        logger.error(f"   ❌ {detail['test']}: {detail['details']}")
+        
+        logger.info("-" * 60)
+        logger.info(f"🎯 TOTAL: {total_passed} passed, {total_failed} failed")
+        
+        if total_failed == 0:
+            logger.info("🎉 ALL TESTS PASSED!")
+        else:
+            logger.error(f"⚠️  {total_failed} TESTS FAILED")
+        
+        logger.info("="*60)
+
+
+async def main():
+    """Main test function"""
+    tester = OutreachHubTester()
+    await tester.run_all_tests()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
