@@ -207,3 +207,34 @@ class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+# Gmail Integration Models
+class GmailAccount(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    email: str
+    access_token: str
+    refresh_token: str
+    token_expiry: datetime
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class GmailAccountResponse(BaseModel):
+    id: str
+    email: str
+    is_active: bool
+    created_at: datetime
+
+class GmailDraftRequest(BaseModel):
+    account_id: str
+    recipient_ids: List[str]  # List of recipient IDs to create drafts for
+    campaign_id: str
+
+class GmailDraftResponse(BaseModel):
+    success: bool
+    created_count: int
+    failed_count: int
+    errors: Optional[List[Dict[str, str]]] = None
