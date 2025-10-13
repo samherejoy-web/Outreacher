@@ -732,6 +732,16 @@ class OutreachHubTester:
             await self.test_brightdata_integration()
             await self.test_groq_integration()
             
+            # Test 7: Admin Endpoints
+            logger.info("\n👑 Testing Admin Endpoints...")
+            await self.test_admin_login()
+            await self.test_admin_enhanced_stats()
+            await self.test_admin_user_credit_management()
+            await self.test_admin_user_status_management()
+            await self.test_admin_transaction_history()
+            await self.test_admin_seo_settings()
+            await self.test_admin_role_protection()
+            
         finally:
             await self.cleanup_session()
         
