@@ -423,9 +423,8 @@ from services.gmail_service import GmailService
 async def get_gmail_auth_url(current_user: User = Depends(get_current_user)):
     """Get Gmail OAuth authorization URL"""
     try:
-        # Use frontend URL from environment or construct it
-        frontend_url = config.FRONTEND_URL if hasattr(config, 'FRONTEND_URL') else "http://localhost:3000"
-        redirect_uri = f"{frontend_url}/gmail/callback"
+        # Redirect URI should be the backend callback endpoint
+        redirect_uri = f"{config.CORS_ORIGINS[0]}/api/gmail/callback" if config.CORS_ORIGINS[0] != '*' else "http://localhost:8001/api/gmail/callback"
         
         # Use user ID as state for security
         state = current_user.id
@@ -440,29 +439,28 @@ async def get_gmail_auth_url(current_user: User = Depends(get_current_user)):
         logger.error(f"Error generating Gmail auth URL: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate authorization URL")
 
-@api_router.post("/gmail/callback", response_model=GmailAccountResponse)
+@api_router.get("/gmail/callback", response_model=dict)
 async def gmail_oauth_callback(
     code: str,
-    state: str,
-    current_user: User = Depends(get_current_user)
+    state: str
 ):
-    """Handle Gmail OAuth callback"""
+    """Handle Gmail OAuth callback and return success page"""
     try:
-        # Verify state matches user ID
-        if state != current_user.id:
-            raise HTTPException(status_code=400, detail="Invalid state parameter")
-        
         db_instance = database.get_db()
         
+        # Verify user exists
+        user = await db_instance.users.find_one({"id": state})
+        if not user:
+            raise HTTPException(status_code=400, detail="Invalid state parameter")
+        
         # Exchange code for tokens
-        frontend_url = config.FRONTEND_URL if hasattr(config, 'FRONTEND_URL') else "http://localhost:3000"
-        redirect_uri = f"{frontend_url}/gmail/callback"
+        redirect_uri = f"{config.CORS_ORIGINS[0]}/api/gmail/callback" if config.CORS_ORIGINS[0] != '*' else "http://localhost:8001/api/gmail/callback"
         
         token_data = await GmailService.exchange_code_for_tokens(code, redirect_uri)
         
         # Check if account already exists
         existing_account = await db_instance.gmail_accounts.find_one({
-            "user_id": current_user.id,
+            "user_id": state,
             "email": token_data['email']
         })
         
@@ -480,12 +478,11 @@ async def gmail_oauth_callback(
                     }
                 }
             )
-            account_id = existing_account['id']
         else:
             # Create new account
             from models import GmailAccount
             gmail_account = GmailAccount(
-                user_id=current_user.id,
+                user_id=state,
                 email=token_data['email'],
                 access_token=token_data['access_token'],
                 refresh_token=token_data['refresh_token'],
@@ -498,16 +495,13 @@ async def gmail_oauth_callback(
             account_dict['token_expiry'] = account_dict['token_expiry'].isoformat()
             
             await db_instance.gmail_accounts.insert_one(account_dict)
-            account_id = gmail_account.id
         
-        # Return account info
-        account = await db_instance.gmail_accounts.find_one({"id": account_id})
-        return GmailAccountResponse(
-            id=account['id'],
-            email=account['email'],
-            is_active=account['is_active'],
-            created_at=datetime.fromisoformat(account['created_at']) if isinstance(account['created_at'], str) else account['created_at']
-        )
+        # Return success HTML that closes the popup
+        return {
+            "success": True,
+            "message": "Gmail account connected successfully",
+            "email": token_data['email']
+        }
         
     except Exception as e:
         logger.error(f"Error in Gmail OAuth callback: {e}")
