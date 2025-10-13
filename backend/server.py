@@ -436,6 +436,7 @@ async def get_admin_stats(current_user: User = Depends(get_current_admin_user)):
     total_users = await db_instance.users.count_documents({})
     total_campaigns = await db_instance.campaigns.count_documents({})
     total_emails = await db_instance.recipients.count_documents({})
+    active_campaigns = await db_instance.campaigns.count_documents({"status": "processing"})
     
     # Get revenue (sum of completed transactions)
     transactions = await db_instance.transactions.find(
@@ -444,12 +445,116 @@ async def get_admin_stats(current_user: User = Depends(get_current_admin_user)):
     ).to_list(10000)
     total_revenue = sum(t['amount'] for t in transactions)
     
+    # Get total credits distributed
+    users = await db_instance.users.find({}, {"_id": 0, "credits": 1}).to_list(10000)
+    total_credits = sum(u.get('credits', 0) for u in users)
+    
     return {
         "total_users": total_users,
         "total_campaigns": total_campaigns,
         "total_emails_generated": total_emails,
-        "total_revenue": total_revenue
+        "total_revenue": total_revenue,
+        "active_campaigns": active_campaigns,
+        "total_credits_distributed": total_credits
     }
+
+@api_router.put("/admin/users/{user_id}/credits", response_model=dict)
+async def update_user_credits(
+    user_id: str,
+    credits: int,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Update user credits (Admin only)"""
+    db_instance = database.get_db()
+    
+    user = await db_instance.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Update credits
+    await db_instance.users.update_one(
+        {"id": user_id},
+        {"$set": {"credits": credits, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"success": True, "message": f"Credits updated to {credits}"}
+
+@api_router.post("/admin/users/{user_id}/add-credits", response_model=dict)
+async def add_user_credits(
+    user_id: str,
+    credits: int,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Add credits to user (Admin only)"""
+    db_instance = database.get_db()
+    
+    user = await db_instance.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    new_credits = user.get('credits', 0) + credits
+    
+    await db_instance.users.update_one(
+        {"id": user_id},
+        {"$set": {"credits": new_credits, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"success": True, "new_credits": new_credits}
+
+@api_router.post("/admin/users/{user_id}/deduct-credits", response_model=dict)
+async def deduct_user_credits(
+    user_id: str,
+    credits: int,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Deduct credits from user (Admin only)"""
+    db_instance = database.get_db()
+    
+    user = await db_instance.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    current_credits = user.get('credits', 0)
+    new_credits = max(0, current_credits - credits)
+    
+    await db_instance.users.update_one(
+        {"id": user_id},
+        {"$set": {"credits": new_credits, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"success": True, "new_credits": new_credits}
+
+@api_router.put("/admin/users/{user_id}/status", response_model=dict)
+async def update_user_status(
+    user_id: str,
+    is_active: bool,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Enable/Disable user account (Admin only)"""
+    db_instance = database.get_db()
+    
+    user = await db_instance.users.find_one({"id": user_id})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    await db_instance.users.update_one(
+        {"id": user_id},
+        {"$set": {"is_active": is_active, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    return {"success": True, "is_active": is_active}
+
+@api_router.get("/admin/transactions", response_model=List[Transaction])
+async def get_all_transactions(current_user: User = Depends(get_current_admin_user)):
+    """Get all transactions (Admin only)"""
+    db_instance = database.get_db()
+    transactions = await db_instance.transactions.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    for transaction in transactions:
+        if isinstance(transaction.get('created_at'), str):
+            transaction['created_at'] = datetime.fromisoformat(transaction['created_at'])
+    
+    return transactions
 
 @api_router.get("/admin/seo", response_model=SEOSettings)
 async def get_seo_settings(current_user: User = Depends(get_current_admin_user)):
