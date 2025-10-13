@@ -140,7 +140,7 @@ const Landing = () => {
           </Link>
         </div>
       </section>
-    </div>
+    </>
   );
 };
 
