@@ -40,11 +40,12 @@ class OutreachHubTester:
         self.test_email = "test@example.com"
         self.test_password = "Test123!"
         
-        # Test recipients
+        # Test recipients with email addresses for Gmail integration testing
         self.test_recipients = [
             {
                 "first_name": "Elad",
                 "last_name": "Moshe",
+                "email": "elad.moshe@microsoft.com",
                 "company_domain": "microsoft.com",
                 "linkedin_url": "https://www.linkedin.com/in/elad-moshe-05a90413/",
                 "job_title": "Software Engineer",
@@ -53,6 +54,7 @@ class OutreachHubTester:
             {
                 "first_name": "Jonathan",
                 "last_name": "Myrvik",
+                "email": "jonathan.myrvik@google.com",
                 "company_domain": "google.com",
                 "linkedin_url": "https://www.linkedin.com/in/jonathan-myrvik-3baa01109",
                 "job_title": "Product Manager",
