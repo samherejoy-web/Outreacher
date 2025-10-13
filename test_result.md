@@ -221,11 +221,14 @@ backend:
     file: "/app/backend/services/scraper_service.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: false
+    needs_retesting: true
     status_history:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: BrightData integration working. API key and dataset ID configured correctly. Scraping requests return snapshot_id indicating successful trigger. LinkedIn profile scraping initiated via https://api.brightdata.com/datasets/v3/trigger endpoint."
+      - working: "NA"
+        agent: "main"
+        comment: "Need to test if BrightData is being used by Draft Agent for hyper-personalization. This was requested by user."
   
   - task: "Groq Email Generation Integration"
     implemented: true
@@ -233,11 +236,14 @@ backend:
     file: "/app/backend/services/email_generator_service.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: false
+    needs_retesting: true
     status_history:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: Groq integration working perfectly. Email generation using llama-3.3-70b-versatile model successful. Generated personalized emails with subject lines and proper formatting. API key configured correctly."
+      - working: true
+        agent: "main"
+        comment: "Updated email generator to parse and return subject and body separately. Now returns {subject, body, full_content} dict instead of plain string. Draft agent updated to store email_subject and email_body separately."
   
   - task: "Enhanced Admin Management Endpoints"
     implemented: true
@@ -253,6 +259,42 @@ backend:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: All admin endpoints working perfectly. Enhanced Stats returns all required fields (total_users, total_campaigns, total_emails_generated, total_revenue, active_campaigns, total_credits_distributed). User credit management (add/deduct/update) working correctly. User status management successfully disables/enables accounts and blocks login for disabled users. Transaction history endpoint functional. SEO settings CRUD operations working with proper validation. Admin role protection correctly blocks regular users from admin endpoints."
+  
+  - task: "Email Field in CSV and Recipients"
+    implemented: true
+    working: false
+    file: "/app/backend/models.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Added optional email field to Recipient and RecipientCreate models. Updated CSV template to include Email field. Updated CSV parser to handle email field. Ready for testing."
+  
+  - task: "Gmail OAuth Integration"
+    implemented: true
+    working: false
+    file: "/app/backend/services/gmail_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Created GmailService with OAuth flow, token management, and draft creation. Installed google-auth-oauthlib. Added Gmail endpoints: /api/gmail/auth-url, /api/gmail/callback, /api/gmail/accounts (GET/DELETE), /api/gmail/create-drafts. Supports multiple accounts. Created GmailAccount model to store tokens. Not tested yet."
+  
+  - task: "Gmail Draft Creation API"
+    implemented: true
+    working: false
+    file: "/app/backend/services/gmail_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "main"
+        comment: "Implemented bulk draft creation (max 500 emails). Drafts include subject, body, and pre-filled recipient email. Updates recipient with gmail_draft_id. Returns success/failure counts and error details. Not tested yet."
 
 frontend:
   - task: "Enhanced Admin Panel UI"
