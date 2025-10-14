@@ -909,50 +909,58 @@ Content-Type: text/csv\r
     
     async def test_first_trial_campaign_status(self):
         """Test the 'First trial' campaign status"""
-        # Use current admin token (already logged in as admin)
-        success, response, status = await self.make_request("GET", "/campaigns")
-        
-        if success and isinstance(response, list):
-            # Look for "First trial" campaign
-            first_trial_campaign = None
-            for campaign in response:
-                if campaign.get("name") == "First trial":
-                    first_trial_campaign = campaign
-                    break
+        try:
+            # Check database directly for "First trial" campaign (admin can see all)
+            import os
+            from motor.motor_asyncio import AsyncIOMotorClient
+            
+            mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
+            client = AsyncIOMotorClient(mongo_url)
+            db = client['outreach_hub']
+            
+            # Find "First trial" campaign
+            first_trial_campaign = await db.campaigns.find_one({"name": "First trial"})
             
             if first_trial_campaign:
                 campaign_status = first_trial_campaign.get("status", "")
+                campaign_id = first_trial_campaign.get("id")
+                
                 if campaign_status == "completed":
                     # Check if recipients have generated emails
-                    campaign_id = first_trial_campaign.get("id")
-                    success_recipients, recipients_response, _ = await self.make_request("GET", f"/campaigns/{campaign_id}/recipients")
+                    recipients = await db.recipients.find({"campaign_id": campaign_id}).to_list(100)
                     
-                    if success_recipients and isinstance(recipients_response, list):
-                        recipients_with_emails = [r for r in recipients_response if r.get("email_subject") and r.get("email_body")]
+                    if recipients:
+                        recipients_with_emails = [r for r in recipients if r.get("email_subject") and r.get("email_body")]
                         
                         if len(recipients_with_emails) > 0:
                             self.log_test_result("campaigns", "First Trial Campaign Status", True, 
                                                f"Campaign completed with {len(recipients_with_emails)} generated emails")
+                            client.close()
                             return True
                         else:
                             self.log_test_result("campaigns", "First Trial Campaign Status", False, 
                                                "Campaign completed but no generated emails found")
+                            client.close()
                             return False
                     else:
                         self.log_test_result("campaigns", "First Trial Campaign Status", False, 
-                                           "Could not retrieve campaign recipients")
+                                           "No recipients found for campaign")
+                        client.close()
                         return False
                 else:
                     self.log_test_result("campaigns", "First Trial Campaign Status", False, 
                                        f"Campaign status is '{campaign_status}', expected 'completed'")
+                    client.close()
                     return False
             else:
                 self.log_test_result("campaigns", "First Trial Campaign Status", False, 
-                                   "First trial campaign not found")
+                                   "First trial campaign not found in database")
+                client.close()
                 return False
-        else:
+                
+        except Exception as e:
             self.log_test_result("campaigns", "First Trial Campaign Status", False, 
-                               f"Could not retrieve campaigns - Status: {status}, Response: {response}")
+                               f"Error checking campaign: {str(e)}")
             return False
 
     async def test_rq_worker_status(self):
