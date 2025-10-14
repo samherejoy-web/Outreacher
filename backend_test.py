@@ -909,14 +909,8 @@ Content-Type: text/csv\r
     
     async def test_first_trial_campaign_status(self):
         """Test the 'First trial' campaign status"""
-        # Login as admin to check all campaigns
-        temp_token = self.auth_token
-        self.auth_token = self.admin_token
-        
+        # Use current admin token (already logged in as admin)
         success, response, status = await self.make_request("GET", "/campaigns")
-        
-        # Restore regular user token
-        self.auth_token = temp_token
         
         if success and isinstance(response, list):
             # Look for "First trial" campaign
