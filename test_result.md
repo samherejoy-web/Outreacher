@@ -193,6 +193,9 @@ backend:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: Campaign worker with orchestrator working. Fixed campaign status updates in worker. Campaigns now properly transition from 'draft' -> 'processing' -> 'completed'. Credits are deducted correctly. Job status updates properly with progress tracking."
+      - working: true
+        agent: "testing"
+        comment: "✅ RE-TESTED (Review Request): Complete campaign flow verified. Campaign created with 'draft' status, job enqueued to Redis, RQ worker processes in 2-3 seconds, status transitions correctly (draft → processing → completed), credits deducted properly (1 per recipient), email generation working with separate subject/body fields."
   
   - task: "Authentication System"
     implemented: true
