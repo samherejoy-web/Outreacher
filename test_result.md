@@ -407,6 +407,37 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "Implemented Phase 1 and 2: Redis/RQ infrastructure and multi-agent orchestration system. Need to restart backend and test BrightData + Groq integration."
+  - agent: "main"
+    message: "CRITICAL FIXES IMPLEMENTED (2025-10-14):
+    
+    ROOT CAUSE ANALYSIS:
+    ✅ Redis was not installed - campaign job queue was not working
+    ✅ RQ worker was not running persistently - jobs never processed
+    ✅ Services stopped between sessions - no state persistence
+    
+    FIXES APPLIED:
+    ✅ Installed Redis and configured as supervisor service
+    ✅ Created RQ worker supervisor service for auto-restart
+    ✅ Fixed campaign 'First trial' - manually re-enqueued and completed
+    ✅ Updated Gmail Draft Creator UI to require email addresses
+    ✅ Added clear messaging about email requirement for Gmail drafts
+    ✅ Updated button condition to show when email_subject exists (not just email)
+    
+    CAMPAIGN PROCESSING FLOW VERIFIED:
+    ✅ Campaign creation → Job enqueued to Redis
+    ✅ RQ worker picks up job → Orchestrator processes campaign
+    ✅ ProfileScraperAgent → CompanyScraperAgent → DraftAgent → ValidationAgent
+    ✅ Emails generated with subject/body separation
+    ✅ BrightData scraping working (company data retrieved)
+    ✅ Groq email generation working
+    ✅ Status updates correctly: draft → processing → completed
+    
+    GMAIL INTEGRATION CLARIFICATION:
+    ⚠️ Gmail drafts REQUIRE recipient email addresses
+    ⚠️ CSV must include Email column for draft creation to work
+    ⚠️ LinkedIn profiles alone are not sufficient for Gmail drafts
+    ✅ UI now shows clear message when email addresses missing
+    ✅ Gmail Account Manager and Draft Creator buttons visible on completed campaigns"
   - agent: "testing"
     message: "✅ COMPREHENSIVE BACKEND TESTING COMPLETED. All major backend functionality working: Authentication (login/register/JWT), Credits (20 free credits), API Keys (create/list/auth), Campaign Processing (create/process/complete), BrightData Integration (LinkedIn scraping), Groq Integration (email generation), Redis/RQ Worker (job processing). Fixed critical bugs: timezone.utc() in models.py, campaign status updates in worker, agent error handling. Campaign end-to-end flow working: draft -> processing -> completed with email generation."
   - agent: "main"
