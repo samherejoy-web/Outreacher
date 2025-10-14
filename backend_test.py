@@ -1326,7 +1326,9 @@ Content-Type: text/csv\r
 async def main():
     """Main test function"""
     tester = OutreachHubTester()
-    await tester.run_all_tests()
+    
+    # Run the specific campaign flow tests requested in the review
+    await tester.run_campaign_flow_tests()
 
 
 if __name__ == "__main__":
