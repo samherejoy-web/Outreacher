@@ -97,6 +97,7 @@ const NewCampaign = () => {
         recipients: recipients.map((r) => ({
           first_name: r.first_name || '',
           last_name: r.last_name || '',
+          email: r.email || null,
           company_domain: r.company_domain || '',
           linkedin_url: r.linkedin_url || '',
           job_title: r.job_title || '',
