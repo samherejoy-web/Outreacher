@@ -144,7 +144,7 @@ const CampaignDetail = () => {
                 <Button
                   className="bg-green-600 hover:bg-green-700"
                   onClick={() => setShowDraftCreator(true)}
-                  disabled={recipients.filter(r => r.email && r.email_subject).length === 0}
+                  disabled={recipients.filter(r => r.email_subject).length === 0}
                 >
                   <Mail className="h-4 w-4 mr-2" />
                   Create Gmail Drafts
