@@ -1024,32 +1024,37 @@ Content-Type: text/csv\r
             self.log_test_result("campaigns", "Credit Deduction", False, "No campaign ID available")
             return False
         
-        # Get initial credits
-        success_initial, initial_response, _ = await self.make_request("GET", "/users/credits")
-        if not success_initial:
-            self.log_test_result("campaigns", "Credit Deduction", False, "Could not get initial credits")
+        # Check campaign details to see if credits were used
+        success, campaign_response, _ = await self.make_request("GET", f"/campaigns/{self.campaign_id}")
+        if not success:
+            self.log_test_result("campaigns", "Credit Deduction", False, "Could not get campaign details")
             return False
         
-        initial_credits = initial_response.get("credits", 0)
+        credits_used = campaign_response.get("credits_used", 0)
+        processed_recipients = campaign_response.get("processed_recipients", 0)
         
-        # Wait for campaign to complete and check credits again
-        await asyncio.sleep(5)  # Give some time for processing
-        
-        success_final, final_response, _ = await self.make_request("GET", "/users/credits")
-        if not success_final:
-            self.log_test_result("campaigns", "Credit Deduction", False, "Could not get final credits")
-            return False
-        
-        final_credits = final_response.get("credits", 0)
-        credits_used = initial_credits - final_credits
-        
-        if credits_used > 0:
-            self.log_test_result("campaigns", "Credit Deduction", True, 
-                               f"Credits deducted: {credits_used} (from {initial_credits} to {final_credits})")
-            return True
+        if credits_used > 0 and processed_recipients > 0:
+            # Also verify user credits were actually deducted
+            success_credits, credits_response, _ = await self.make_request("GET", "/users/credits")
+            if success_credits:
+                current_credits = credits_response.get("credits", 0)
+                # Admin starts with 20 credits, should now have 19 (20 - 1)
+                expected_credits = 19  # 20 initial - 1 used
+                
+                if current_credits == expected_credits:
+                    self.log_test_result("campaigns", "Credit Deduction", True, 
+                                       f"Credits correctly deducted: {credits_used} (user now has {current_credits} credits)")
+                    return True
+                else:
+                    self.log_test_result("campaigns", "Credit Deduction", False, 
+                                       f"Credit balance incorrect: expected {expected_credits}, got {current_credits}")
+                    return False
+            else:
+                self.log_test_result("campaigns", "Credit Deduction", False, "Could not verify user credit balance")
+                return False
         else:
             self.log_test_result("campaigns", "Credit Deduction", False, 
-                               f"No credits deducted (initial: {initial_credits}, final: {final_credits})")
+                               f"No credits used (credits_used: {credits_used}, processed: {processed_recipients})")
             return False
 
     async def run_campaign_flow_tests(self):
