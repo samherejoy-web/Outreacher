@@ -300,6 +300,12 @@ const NewCampaign = () => {
                             onChange={(e) => updateRecipient(index, 'last_name', e.target.value)}
                           />
                           <Input
+                            placeholder="Email (required for Gmail drafts)"
+                            type="email"
+                            value={recipient.email || ''}
+                            onChange={(e) => updateRecipient(index, 'email', e.target.value)}
+                          />
+                          <Input
                             placeholder="Company Domain"
                             value={recipient.company_domain}
                             onChange={(e) => updateRecipient(index, 'company_domain', e.target.value)}
