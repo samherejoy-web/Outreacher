@@ -55,11 +55,11 @@ const GmailDraftCreator = ({ open, onOpenChange, campaignId, recipients = [], on
       return;
     }
 
-    // Filter recipients with email addresses
-    const recipientsWithEmail = recipients.filter(r => r.email);
+    // Filter recipients with email addresses and generated content
+    const recipientsWithEmail = recipients.filter(r => r.email && r.email_subject);
     
     if (recipientsWithEmail.length === 0) {
-      toast.error('No recipients have email addresses');
+      toast.error('No recipients have email addresses. Please add email addresses to your recipients to create Gmail drafts.');
       return;
     }
 
