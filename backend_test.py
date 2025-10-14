@@ -907,6 +907,308 @@ Content-Type: text/csv\r
 
     # ==================== MAIN TEST RUNNER ====================
     
+    async def test_first_trial_campaign_status(self):
+        """Test the 'First trial' campaign status"""
+        # Login as admin to check all campaigns
+        temp_token = self.auth_token
+        self.auth_token = self.admin_token
+        
+        success, response, status = await self.make_request("GET", "/campaigns")
+        
+        # Restore regular user token
+        self.auth_token = temp_token
+        
+        if success and isinstance(response, list):
+            # Look for "First trial" campaign
+            first_trial_campaign = None
+            for campaign in response:
+                if campaign.get("name") == "First trial":
+                    first_trial_campaign = campaign
+                    break
+            
+            if first_trial_campaign:
+                campaign_status = first_trial_campaign.get("status", "")
+                if campaign_status == "completed":
+                    # Check if recipients have generated emails
+                    campaign_id = first_trial_campaign.get("id")
+                    success_recipients, recipients_response, _ = await self.make_request("GET", f"/campaigns/{campaign_id}/recipients")
+                    
+                    if success_recipients and isinstance(recipients_response, list):
+                        recipients_with_emails = [r for r in recipients_response if r.get("email_subject") and r.get("email_body")]
+                        
+                        if len(recipients_with_emails) > 0:
+                            self.log_test_result("campaigns", "First Trial Campaign Status", True, 
+                                               f"Campaign completed with {len(recipients_with_emails)} generated emails")
+                            return True
+                        else:
+                            self.log_test_result("campaigns", "First Trial Campaign Status", False, 
+                                               "Campaign completed but no generated emails found")
+                            return False
+                    else:
+                        self.log_test_result("campaigns", "First Trial Campaign Status", False, 
+                                           "Could not retrieve campaign recipients")
+                        return False
+                else:
+                    self.log_test_result("campaigns", "First Trial Campaign Status", False, 
+                                       f"Campaign status is '{campaign_status}', expected 'completed'")
+                    return False
+            else:
+                self.log_test_result("campaigns", "First Trial Campaign Status", False, 
+                                   "First trial campaign not found")
+                return False
+        else:
+            self.log_test_result("campaigns", "First Trial Campaign Status", False, 
+                               f"Could not retrieve campaigns - Status: {status}, Response: {response}")
+            return False
+
+    async def test_rq_worker_status(self):
+        """Test RQ worker status by checking supervisor logs"""
+        try:
+            import subprocess
+            
+            # Check if RQ worker process is running
+            result = subprocess.run(['pgrep', '-f', 'rq worker'], capture_output=True, text=True)
+            
+            if result.returncode == 0 and result.stdout.strip():
+                pid = result.stdout.strip().split('\n')[0]
+                self.log_test_result("redis_worker", "RQ Worker Process", True, f"RQ worker running with PID {pid}")
+                
+                # Check supervisor logs for RQ worker
+                try:
+                    log_result = subprocess.run(['tail', '-n', '50', '/var/log/supervisor/rq_worker.out.log'], 
+                                              capture_output=True, text=True)
+                    if log_result.returncode == 0:
+                        logs = log_result.stdout
+                        if "Worker" in logs or "Job" in logs or "started" in logs:
+                            self.log_test_result("redis_worker", "RQ Worker Logs", True, "Worker logs show activity")
+                            return True
+                        else:
+                            self.log_test_result("redis_worker", "RQ Worker Logs", False, "No worker activity in logs")
+                            return False
+                    else:
+                        self.log_test_result("redis_worker", "RQ Worker Logs", False, "Could not read worker logs")
+                        return False
+                except Exception as e:
+                    self.log_test_result("redis_worker", "RQ Worker Logs", False, f"Error reading logs: {str(e)}")
+                    return False
+            else:
+                self.log_test_result("redis_worker", "RQ Worker Process", False, "RQ worker process not found")
+                return False
+                
+        except Exception as e:
+            self.log_test_result("redis_worker", "RQ Worker Status", False, f"Error checking worker status: {str(e)}")
+            return False
+
+    async def test_redis_queue_status(self):
+        """Test Redis queue status"""
+        try:
+            import redis
+            from rq import Queue
+            
+            r = redis.Redis(host='localhost', port=6379, db=0)
+            
+            # Test Redis connection
+            if not r.ping():
+                self.log_test_result("redis_worker", "Redis Queue Status", False, "Redis connection failed")
+                return False
+            
+            # Check queue status
+            queue = Queue('default', connection=r)
+            queue_length = len(queue)
+            
+            self.log_test_result("redis_worker", "Redis Queue Status", True, 
+                               f"Redis connected, queue length: {queue_length}")
+            return True
+            
+        except Exception as e:
+            self.log_test_result("redis_worker", "Redis Queue Status", False, f"Error checking queue: {str(e)}")
+            return False
+
+    async def test_campaign_credit_deduction(self):
+        """Test that credits are deducted during campaign processing"""
+        if not self.campaign_id:
+            self.log_test_result("campaigns", "Credit Deduction", False, "No campaign ID available")
+            return False
+        
+        # Get initial credits
+        success_initial, initial_response, _ = await self.make_request("GET", "/users/credits")
+        if not success_initial:
+            self.log_test_result("campaigns", "Credit Deduction", False, "Could not get initial credits")
+            return False
+        
+        initial_credits = initial_response.get("credits", 0)
+        
+        # Wait for campaign to complete and check credits again
+        await asyncio.sleep(5)  # Give some time for processing
+        
+        success_final, final_response, _ = await self.make_request("GET", "/users/credits")
+        if not success_final:
+            self.log_test_result("campaigns", "Credit Deduction", False, "Could not get final credits")
+            return False
+        
+        final_credits = final_response.get("credits", 0)
+        credits_used = initial_credits - final_credits
+        
+        if credits_used > 0:
+            self.log_test_result("campaigns", "Credit Deduction", True, 
+                               f"Credits deducted: {credits_used} (from {initial_credits} to {final_credits})")
+            return True
+        else:
+            self.log_test_result("campaigns", "Credit Deduction", False, 
+                               f"No credits deducted (initial: {initial_credits}, final: {final_credits})")
+            return False
+
+    async def run_campaign_flow_tests(self):
+        """Run the specific campaign flow tests requested in the review"""
+        logger.info("🚀 Starting Campaign Flow Tests (Review Request)")
+        logger.info(f"Backend URL: {self.api_url}")
+        
+        await self.setup_session()
+        
+        try:
+            # Step 1: Login with admin credentials
+            logger.info("\n🔐 Logging in with admin credentials...")
+            success, response, status = await self.make_request(
+                "POST", "/auth/login",
+                {"email": self.admin_email, "password": self.admin_password}
+            )
+            
+            if success and "access_token" in response:
+                self.auth_token = response["access_token"]
+                self.user_id = response["user"]["id"]
+                logger.info("✅ Admin login successful")
+            else:
+                logger.error(f"❌ Admin login failed: {response}")
+                return
+            
+            # Step 2: Redis and RQ Worker Status
+            logger.info("\n🔄 Testing Redis and RQ Worker Status...")
+            await self.test_redis_connection()
+            await self.test_redis_queue_status()
+            await self.test_rq_worker_status()
+            
+            # Step 3: Campaign Flow Test
+            logger.info("\n📧 Testing Campaign Creation and Processing Flow...")
+            
+            # Create campaign with 1 recipient (with email address)
+            campaign_data = {
+                "name": "Review Test Campaign",
+                "sender_profile": {
+                    "company_url": "https://outreachhub.com",
+                    "linkedin_url": "https://www.linkedin.com/company/outreachhub",
+                    "text_input": "We are OutreachHub, a leading cold email automation platform."
+                },
+                "tone": "professional",
+                "intent": "introduction",
+                "recipients": [{
+                    "first_name": "John",
+                    "last_name": "Smith",
+                    "email": "john.smith@example.com",
+                    "company_domain": "example.com",
+                    "linkedin_url": "https://www.linkedin.com/in/johnsmith/",
+                    "job_title": "CEO",
+                    "industry": "Technology"
+                }]
+            }
+            
+            success, response, status = await self.make_request("POST", "/campaigns", campaign_data)
+            
+            if success and "id" in response:
+                self.campaign_id = response["id"]
+                campaign_status = response.get("status", "")
+                
+                if campaign_status == "draft":
+                    self.log_test_result("campaigns", "Campaign Creation (Draft Status)", True)
+                    logger.info(f"✅ Campaign created with ID: {self.campaign_id}, Status: {campaign_status}")
+                else:
+                    self.log_test_result("campaigns", "Campaign Creation (Draft Status)", False, 
+                                       f"Expected 'draft' status, got '{campaign_status}'")
+            else:
+                self.log_test_result("campaigns", "Campaign Creation", False, f"Status: {status}, Response: {response}")
+                return
+            
+            # Step 4: Monitor campaign processing
+            logger.info("\n⏳ Monitoring campaign processing (5-10 seconds expected)...")
+            
+            max_wait_time = 60  # 1 minute max
+            check_interval = 5   # 5 seconds
+            start_time = time.time()
+            
+            processing_started = False
+            completed = False
+            
+            while time.time() - start_time < max_wait_time:
+                success, response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/progress")
+                
+                if success:
+                    campaign_status = response.get("status", "")
+                    progress = response.get("progress", 0)
+                    
+                    logger.info(f"Campaign status: {campaign_status}, Progress: {progress}%")
+                    
+                    if campaign_status == "processing" and not processing_started:
+                        processing_started = True
+                        self.log_test_result("campaigns", "Campaign Status Change (Processing)", True)
+                    
+                    if campaign_status == "completed":
+                        completed = True
+                        self.log_test_result("campaigns", "Campaign Status Change (Completed)", True)
+                        break
+                    elif campaign_status == "failed":
+                        self.log_test_result("campaigns", "Campaign Processing", False, f"Campaign failed: {response}")
+                        break
+                
+                await asyncio.sleep(check_interval)
+            
+            if not completed:
+                self.log_test_result("campaigns", "Campaign Processing", False, "Timeout waiting for completion")
+                return
+            
+            # Step 5: Verify email generation
+            logger.info("\n✉️ Verifying email generation...")
+            success, recipients_response, status = await self.make_request("GET", f"/campaigns/{self.campaign_id}/recipients")
+            
+            if success and isinstance(recipients_response, list) and len(recipients_response) > 0:
+                recipient = recipients_response[0]
+                
+                # Check for email_subject and email_body
+                if recipient.get("email_subject") and recipient.get("email_body"):
+                    self.log_test_result("campaigns", "Email Subject/Body Generation", True, 
+                                       f"Subject: '{recipient['email_subject'][:50]}...', Body length: {len(recipient['email_body'])}")
+                else:
+                    self.log_test_result("campaigns", "Email Subject/Body Generation", False, 
+                                       "email_subject or email_body missing")
+                
+                # Check for BrightData scraping
+                if recipient.get("scraped_data"):
+                    self.log_test_result("campaigns", "BrightData Scraping", True, 
+                                       "Scraped data found in recipient")
+                else:
+                    self.log_test_result("campaigns", "BrightData Scraping", False, 
+                                       "No scraped data found")
+            else:
+                self.log_test_result("campaigns", "Email Generation", False, 
+                                   f"No recipients found - Status: {status}, Response: {recipients_response}")
+            
+            # Step 6: Test credit deduction
+            logger.info("\n💰 Testing credit deduction...")
+            await self.test_campaign_credit_deduction()
+            
+            # Step 7: Gmail Integration Endpoints
+            logger.info("\n📬 Testing Gmail Integration Endpoints...")
+            await self.test_gmail_accounts_endpoint()
+            await self.test_gmail_auth_url_generation()
+            
+            # Step 8: Check "First trial" campaign
+            logger.info("\n🔍 Checking 'First trial' campaign status...")
+            await self.test_first_trial_campaign_status()
+            
+        finally:
+            await self.cleanup_session()
+        
+        # Print summary
+        self.print_test_summary()
+
     async def run_all_tests(self):
         """Run all backend tests"""
         logger.info("🚀 Starting OutreachHub Backend API Tests")
