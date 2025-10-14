@@ -50,6 +50,7 @@ const NewCampaign = () => {
       {
         first_name: '',
         last_name: '',
+        email: '',
         company_domain: '',
         linkedin_url: '',
         job_title: '',
