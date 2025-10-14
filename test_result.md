@@ -401,14 +401,12 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Email Field in CSV and Recipients"
-    - "Gmail OAuth Integration"
-    - "Gmail Draft Creation API"
     - "Gmail Account Manager UI"
     - "Gmail Draft Creator UI"
     - "Campaign Detail Page Updates"
-    - "BrightData LinkedIn Scraping Integration"
-    - "Groq Email Generation Integration"
+    - "Enhanced Admin Panel UI"
+    - "SEO Component Integration"
+    - "UI/UX Improvements"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
