@@ -113,7 +113,7 @@ const NewCampaign = () => {
   };
 
   const downloadTemplate = () => {
-    const csv = 'FirstName,LastName,CompanyDomain,LinkedInURL,JobTitle,Industry\nJohn,Doe,example.com,https://www.linkedin.com/in/johndoe/,CEO,Technology';
+    const csv = 'FirstName,LastName,Email,CompanyDomain,LinkedInURL,JobTitle,Industry\nJohn,Doe,john.doe@example.com,example.com,https://www.linkedin.com/in/johndoe/,CEO,Technology';
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
