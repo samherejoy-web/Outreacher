@@ -89,8 +89,8 @@ const GmailDraftCreator = ({ open, onOpenChange, campaignId, recipients = [], on
     }
   };
 
-  const recipientsWithEmail = recipients.filter(r => r.email).slice(0, 500);
-  const recipientsWithoutEmail = recipients.filter(r => !r.email);
+  const recipientsWithEmail = recipients.filter(r => r.email && r.email_subject).slice(0, 500);
+  const recipientsWithoutEmail = recipients.filter(r => !r.email || !r.email_subject);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
