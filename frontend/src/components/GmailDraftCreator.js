@@ -155,6 +155,14 @@ const GmailDraftCreator = ({ open, onOpenChange, campaignId, recipients = [], on
                       ⚠️ Only the first 500 recipients will be processed
                     </p>
                   )}
+                  {recipientsWithEmail.length === 0 && (
+                    <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded text-xs">
+                      <p className="text-blue-800 font-medium mb-1">📧 Email addresses required</p>
+                      <p className="text-blue-700">
+                        To create Gmail drafts, please include email addresses in your CSV file under the "Email" column.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
