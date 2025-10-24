@@ -1466,11 +1466,11 @@ Content-Type: text/csv\r
             # Step 1: Forgot Password Request
             await self.test_forgot_password_request()
             
-            # Step 2: Verify Reset OTP
-            await self.test_verify_reset_otp()
+            # Step 2: Verify Reset OTP (separate test)
+            await self.test_verify_reset_otp_separate()
             
-            # Step 3: Reset Password
-            await self.test_reset_password()
+            # Step 3: Reset Password (with fresh OTP)
+            await self.test_reset_password_complete_flow()
             
             # Step 4: Login with New Password
             await self.test_login_with_new_password()
