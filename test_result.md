@@ -408,6 +408,35 @@ frontend:
         agent: "main"
         comment: "✅ IMPLEMENTED: Added password change form in Settings page Security tab. Form validates current password, new password (min 6 chars), and confirms password match. Integrated with backend /api/auth/change-password endpoint. Shows success/error messages via toast notifications."
 
+  - task: "OTP-Based Authentication System"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "✅ COMPREHENSIVE OTP TESTING COMPLETED: 
+        
+        WORKING FEATURES:
+        ✅ Registration with OTP Flow: POST /api/auth/register-request generates OTP, POST /api/auth/register-verify creates user with JWT token
+        ✅ Forgot Password Request: POST /api/auth/forgot-password generates OTP for existing users
+        ✅ OTP Resend: POST /api/auth/resend-otp works for both registration and password_reset purposes
+        ✅ SMTP Configuration: Properly configured with sashadhagle@gmail.com via smtp.gmail.com
+        ✅ Edge Cases: Invalid OTP handling (400 error), OTP expiration logic (10 minutes), email already registered protection, non-existent email security (doesn't reveal if email exists)
+        ✅ Database Integration: OTPs stored in MongoDB otps collection with proper expiration and verification tracking
+        
+        CRITICAL BUG IDENTIFIED:
+        ❌ OTP Verification Bug: The /api/auth/verify-reset-otp endpoint marks OTP as verified=true, but /api/auth/reset-password looks for verified=false OTPs, causing 'Invalid or expired OTP' error. This breaks the intended two-step password reset flow.
+        
+        WORKAROUND CONFIRMED:
+        ✅ Direct password reset works: Skip verify-reset-otp and go directly to reset-password with fresh OTP
+        ✅ Password reset and login with new password working when using direct flow
+        
+        RECOMMENDATION: Fix OTP service verify_otp method to handle the two-step verification flow properly."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
