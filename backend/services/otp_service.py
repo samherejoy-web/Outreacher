@@ -120,7 +120,8 @@ class OTPService:
     
     async def delete_otp(self, email: str, purpose: str):
         """Delete OTP after successful use"""
-        await self.collection.delete_many({
+        collection = self.get_collection()
+        await collection.delete_many({
             "email": email.lower(),
             "purpose": purpose
         })
@@ -128,7 +129,8 @@ class OTPService:
     
     async def cleanup_expired(self):
         """Remove expired OTPs from database"""
-        result = await self.collection.delete_many({
+        collection = self.get_collection()
+        result = await collection.delete_many({
             "expires_at": {"$lt": datetime.utcnow()}
         })
         logger.info(f"Cleaned up {result.deleted_count} expired OTPs")
