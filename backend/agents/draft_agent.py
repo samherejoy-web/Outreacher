@@ -41,6 +41,7 @@ class DraftAgent(BaseAgent):
                     recipient = recipient_doc
                 
                 email_result = await EmailGeneratorService.generate_email(
+                    self.db,
                     sender_profile,
                     recipient,
                     tone,
