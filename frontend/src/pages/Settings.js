@@ -213,14 +213,69 @@ const Settings = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                    <h4 className="font-medium text-yellow-900 mb-2">Password Change</h4>
-                    <p className="text-sm text-yellow-700 mb-3">
-                      Contact support to change your password
-                    </p>
+                <div className="space-y-6">
+                  {/* Password Change Form */}
+                  <div className="p-6 bg-white border border-gray-200 rounded-lg">
+                    <h4 className="font-medium text-gray-900 mb-4 flex items-center gap-2">
+                      <Lock className="h-5 w-5 text-blue-600" />
+                      Change Password
+                    </h4>
+                    
+                    <form onSubmit={handlePasswordChange} className="space-y-4">
+                      <div>
+                        <Label htmlFor="current-password">Current Password</Label>
+                        <Input
+                          id="current-password"
+                          type="password"
+                          value={passwordData.current_password}
+                          onChange={(e) => setPasswordData({ ...passwordData, current_password: e.target.value })}
+                          placeholder="Enter current password"
+                          className="mt-1"
+                        />
+                      </div>
+                      
+                      <div>
+                        <Label htmlFor="new-password">New Password</Label>
+                        <Input
+                          id="new-password"
+                          type="password"
+                          value={passwordData.new_password}
+                          onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                          placeholder="Enter new password (min 6 characters)"
+                          className="mt-1"
+                        />
+                      </div>
+                      
+                      <div>
+                        <Label htmlFor="confirm-password">Confirm New Password</Label>
+                        <Input
+                          id="confirm-password"
+                          type="password"
+                          value={passwordData.confirm_password}
+                          onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                          placeholder="Confirm new password"
+                          className="mt-1"
+                        />
+                      </div>
+                      
+                      <div className="flex items-start gap-2 p-3 bg-blue-50 border border-blue-200 rounded">
+                        <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                        <p className="text-xs text-blue-700">
+                          Your password must be at least 6 characters long. Choose a strong password to keep your account secure.
+                        </p>
+                      </div>
+                      
+                      <Button 
+                        type="submit" 
+                        disabled={changingPassword}
+                        className="w-full"
+                      >
+                        {changingPassword ? 'Changing Password...' : 'Change Password'}
+                      </Button>
+                    </form>
                   </div>
                   
+                  {/* Two-Factor Authentication */}
                   <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
                     <h4 className="font-medium text-blue-900 mb-2">Two-Factor Authentication</h4>
                     <p className="text-sm text-blue-700">
