@@ -16,6 +16,7 @@ from services.credit_service import CreditService
 from services.payment_service import PaymentService
 from services.api_key_service import APIKeyService
 from services.job_service import JobService
+from services.key_pool_service import KeyPoolService
 
 # Create the main app
 app = FastAPI(title="OutreachHub API", version="1.0.0")
