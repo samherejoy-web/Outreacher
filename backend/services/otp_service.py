@@ -39,8 +39,10 @@ class OTPService:
         Returns:
             str: Generated OTP
         """
+        collection = self.get_collection()
+        
         # Check for recent OTP (cooldown period)
-        recent_otp = await self.collection.find_one({
+        recent_otp = await collection.find_one({
             "email": email.lower(),
             "purpose": purpose,
             "created_at": {"$gte": datetime.utcnow() - timedelta(seconds=self.resend_cooldown_seconds)}
@@ -55,7 +57,7 @@ class OTPService:
         expires_at = datetime.utcnow() + timedelta(minutes=self.expiry_minutes)
         
         # Delete any existing OTPs for this email and purpose
-        await self.collection.delete_many({
+        await collection.delete_many({
             "email": email.lower(),
             "purpose": purpose
         })
@@ -71,7 +73,7 @@ class OTPService:
             "user_data": user_data or {}
         }
         
-        await self.collection.insert_one(otp_doc)
+        await collection.insert_one(otp_doc)
         logger.info(f"OTP created for {email} (purpose: {purpose})")
         
         return otp
