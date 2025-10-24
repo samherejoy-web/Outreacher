@@ -43,16 +43,68 @@ const Register = () => {
 
     setLoading(true);
 
-    const result = await register(email, password);
+    try {
+      const response = await api.post('/auth/register-request', {
+        email,
+        password
+      });
+      
+      toast.success(response.data.message);
+      setStep(2);
+      setResendCooldown(60);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    if (result.success) {
-      toast.success('Account created! 20 free credits added.');
-      navigate('/dashboard');
-    } else {
-      toast.error(result.error);
+  const handleVerifyOTP = async (e) => {
+    e.preventDefault();
+
+    if (!otp || otp.length !== 6) {
+      toast.error('Please enter a valid 6-digit OTP');
+      return;
     }
 
-    setLoading(false);
+    setLoading(true);
+
+    try {
+      const response = await api.post('/auth/register-verify', {
+        email,
+        otp
+      });
+      
+      // Store token and user data
+      localStorage.setItem('token', response.data.access_token);
+      setToken(response.data.access_token);
+      setUser(response.data.user);
+      
+      toast.success('Account created! 20 free credits added.');
+      navigate('/dashboard');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Invalid or expired OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOTP = async () => {
+    if (resendCooldown > 0) return;
+
+    setLoading(true);
+    try {
+      await api.post('/auth/resend-otp', { 
+        email, 
+        purpose: 'registration' 
+      });
+      toast.success('OTP sent again!');
+      setResendCooldown(60);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to resend OTP');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
