@@ -395,6 +395,18 @@ frontend:
       - working: false
         agent: "main"
         comment: "Updated CampaignDetail page to show email addresses, subject lines, and email bodies separately. Added 'Create Gmail Drafts' and 'Gmail Accounts' buttons. Integrated GmailAccountManager and GmailDraftCreator components. Shows gmail_draft_id indicator when draft is created. Not tested yet."
+  
+  - task: "Password Change Feature"
+    implemented: true
+    working: true
+    file: "/app/frontend/src/pages/Settings.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "✅ IMPLEMENTED: Added password change form in Settings page Security tab. Form validates current password, new password (min 6 chars), and confirms password match. Integrated with backend /api/auth/change-password endpoint. Shows success/error messages via toast notifications."
 
 metadata:
   created_by: "main_agent"
