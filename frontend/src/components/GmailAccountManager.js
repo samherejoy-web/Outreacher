@@ -78,6 +78,72 @@ const GmailAccountManager = ({ open, onOpenChange, embedded = false }) => {
     }
   };
 
+  // Content component that can be used with or without Dialog
+  const AccountsContent = () => (
+    <div className="space-y-4 py-4">
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        </div>
+      ) : accounts.length > 0 ? (
+        <div className="space-y-3">
+          {accounts.map((account) => (
+            <div
+              key={account.id}
+              className="flex items-center justify-between p-3 border rounded-lg"
+            >
+              <div className="flex items-center gap-3">
+                <Mail className="h-5 w-5 text-gray-600" />
+                <div>
+                  <p className="font-medium">{account.email}</p>
+                  <p className="text-xs text-gray-500">
+                    Connected {new Date(account.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => disconnectAccount(account.id)}
+              >
+                <Trash2 className="h-4 w-4 text-red-500" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-8 text-gray-500">
+          <Mail className="h-12 w-12 mx-auto mb-3 text-gray-400" />
+          <p>No Gmail accounts connected</p>
+        </div>
+      )}
+
+      <Button
+        onClick={connectGmailAccount}
+        disabled={connecting}
+        className="w-full"
+      >
+        {connecting ? (
+          <>
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+            Connecting...
+          </>
+        ) : (
+          <>
+            <Plus className="h-4 w-4 mr-2" />
+            Connect Gmail Account
+          </>
+        )}
+      </Button>
+    </div>
+  );
+
+  // If embedded mode, return content directly without Dialog
+  if (embedded) {
+    return <AccountsContent />;
+  }
+
+  // Otherwise, return Dialog wrapper
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[500px]">
@@ -87,63 +153,7 @@ const GmailAccountManager = ({ open, onOpenChange, embedded = false }) => {
             Connect your Gmail accounts to create email drafts
           </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-4 py-4">
-          {loading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-            </div>
-          ) : accounts.length > 0 ? (
-            <div className="space-y-3">
-              {accounts.map((account) => (
-                <div
-                  key={account.id}
-                  className="flex items-center justify-between p-3 border rounded-lg"
-                >
-                  <div className="flex items-center gap-3">
-                    <Mail className="h-5 w-5 text-gray-600" />
-                    <div>
-                      <p className="font-medium">{account.email}</p>
-                      <p className="text-xs text-gray-500">
-                        Connected {new Date(account.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => disconnectAccount(account.id)}
-                  >
-                    <Trash2 className="h-4 w-4 text-red-500" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-gray-500">
-              <Mail className="h-12 w-12 mx-auto mb-3 text-gray-400" />
-              <p>No Gmail accounts connected</p>
-            </div>
-          )}
-
-          <Button
-            onClick={connectGmailAccount}
-            disabled={connecting}
-            className="w-full"
-          >
-            {connecting ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Connecting...
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4 mr-2" />
-                Connect Gmail Account
-              </>
-            )}
-          </Button>
-        </div>
+        <AccountsContent />
       </DialogContent>
     </Dialog>
   );
