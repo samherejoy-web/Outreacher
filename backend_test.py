@@ -1523,8 +1523,7 @@ Content-Type: text/csv\r
             # Step 3: Reset Password (with fresh OTP)
             await self.test_reset_password_complete_flow()
             
-            # Step 4: Login with New Password
-            await self.test_login_with_new_password()
+            # Note: Login test is included in the reset password flow
             
             # Test 4: OTP Resend
             logger.info("\n🔄 Testing OTP Resend...")
