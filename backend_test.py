@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class OutreachHubTester:
     def __init__(self):
         # Get backend URL from frontend .env
-        self.base_url = "https://crawler-debug.preview.emergentagent.com"
+        self.base_url = "https://redis-rq-sync.preview.emergentagent.com"
         try:
             with open('/app/frontend/.env', 'r') as f:
                 for line in f:
