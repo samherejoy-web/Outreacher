@@ -208,6 +208,9 @@ backend:
       - working: true
         agent: "testing"
         comment: "✅ TESTED: Authentication system working. User registration, login, and /api/auth/me endpoints functional. JWT tokens generated and validated correctly. Users get 20 free credits on signup as expected."
+      - working: true
+        agent: "main"
+        comment: "✅ ENHANCED: Added password change endpoint. Users can now change their password from Settings page. Requires current password verification, validates new password (min 6 chars), updates password hash in database."
   
   - task: "Credits and Plans System"
     implemented: true
