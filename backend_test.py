@@ -188,6 +188,346 @@ class OutreachHubTester:
             self.log_test_result("authentication", "Get Current User", False, f"Status: {status}, Response: {response}")
             return False
 
+    # ==================== OTP AUTHENTICATION TESTS ====================
+    
+    async def setup_mongo_connection(self):
+        """Setup MongoDB connection for OTP retrieval"""
+        try:
+            from motor.motor_asyncio import AsyncIOMotorClient
+            import os
+            
+            mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
+            self.mongo_client = AsyncIOMotorClient(mongo_url)
+            return True
+        except Exception as e:
+            logger.error(f"Failed to setup MongoDB connection: {e}")
+            return False
+    
+    async def get_otp_from_database(self, email: str, purpose: str) -> Optional[str]:
+        """Get OTP from database for testing"""
+        try:
+            if not self.mongo_client:
+                await self.setup_mongo_connection()
+            
+            db = self.mongo_client['outreach_hub']
+            otp_doc = await db.otps.find_one({
+                "email": email.lower(),
+                "purpose": purpose,
+                "verified": False
+            })
+            
+            if otp_doc:
+                return otp_doc["otp"]
+            return None
+        except Exception as e:
+            logger.error(f"Error retrieving OTP from database: {e}")
+            return None
+    
+    async def cleanup_test_otp_user(self):
+        """Cleanup OTP test user"""
+        try:
+            if not self.mongo_client:
+                await self.setup_mongo_connection()
+            
+            db = self.mongo_client['outreach_hub']
+            # Delete user
+            await db.users.delete_many({"email": self.otp_test_email})
+            # Delete OTPs
+            await db.otps.delete_many({"email": self.otp_test_email.lower()})
+        except Exception as e:
+            logger.error(f"Error cleaning up OTP test user: {e}")
+    
+    async def test_otp_registration_request(self):
+        """Test OTP registration request - Step 1"""
+        # Cleanup any existing test user
+        await self.cleanup_test_otp_user()
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": self.otp_test_email, "password": self.otp_test_password}
+        )
+        
+        if success and response.get("success") and "OTP sent" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "OTP Registration Request", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "OTP Registration Request", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_otp_registration_verify(self):
+        """Test OTP registration verification - Step 2"""
+        # Get OTP from database
+        otp = await self.get_otp_from_database(self.otp_test_email, "registration")
+        
+        if not otp:
+            self.log_test_result("otp_authentication", "OTP Registration Verify", False, 
+                               "Could not retrieve OTP from database")
+            return False
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": self.otp_test_email, "otp": otp}
+        )
+        
+        if success and "access_token" in response and "user" in response:
+            # Store token for later tests
+            self.otp_user_token = response["access_token"]
+            self.otp_user_id = response["user"]["id"]
+            self.log_test_result("otp_authentication", "OTP Registration Verify", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "OTP Registration Verify", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_forgot_password_request(self):
+        """Test forgot password OTP request"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": self.otp_test_email}
+        )
+        
+        if success and response.get("success") and "OTP sent" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "Forgot Password Request", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Forgot Password Request", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_verify_reset_otp(self):
+        """Test verify reset OTP"""
+        # Get OTP from database
+        otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
+        
+        if not otp:
+            self.log_test_result("otp_authentication", "Verify Reset OTP", False, 
+                               "Could not retrieve password reset OTP from database")
+            return False
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/verify-reset-otp",
+            {"email": self.otp_test_email, "otp": otp}
+        )
+        
+        if success and response.get("success") and "verified successfully" in response.get("message", ""):
+            # Store OTP for password reset
+            self.reset_otp = otp
+            self.log_test_result("otp_authentication", "Verify Reset OTP", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Verify Reset OTP", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_reset_password(self):
+        """Test password reset with OTP"""
+        if not hasattr(self, 'reset_otp'):
+            self.log_test_result("otp_authentication", "Reset Password", False, 
+                               "No reset OTP available")
+            return False
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/reset-password",
+            {
+                "email": self.otp_test_email,
+                "otp": self.reset_otp,
+                "new_password": self.otp_new_password
+            }
+        )
+        
+        if success and response.get("success") and "reset successfully" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "Reset Password", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Reset Password", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_login_with_new_password(self):
+        """Test login with new password after reset"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/login",
+            {"email": self.otp_test_email, "password": self.otp_new_password}
+        )
+        
+        if success and "access_token" in response:
+            self.log_test_result("otp_authentication", "Login with New Password", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Login with New Password", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_otp_resend_registration(self):
+        """Test OTP resend for registration"""
+        # First create a new registration request
+        test_email = "resendtest@example.com"
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # Initial registration request
+        await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": "ResendTest123!"}
+        )
+        
+        # Wait a moment then resend
+        await asyncio.sleep(2)
+        
+        success, response, status = await self.make_request(
+            "POST", "/auth/resend-otp",
+            {"email": test_email, "purpose": "registration"}
+        )
+        
+        if success and response.get("success") and "OTP sent" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "OTP Resend Registration", True)
+            # Cleanup
+            await self.cleanup_test_user_by_email(test_email)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "OTP Resend Registration", False, 
+                               f"Status: {status}, Response: {response}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+    
+    async def test_otp_resend_password_reset(self):
+        """Test OTP resend for password reset"""
+        # Use existing OTP user
+        success, response, status = await self.make_request(
+            "POST", "/auth/resend-otp",
+            {"email": self.otp_test_email, "purpose": "password_reset"}
+        )
+        
+        if success and response.get("success") and "OTP sent" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "OTP Resend Password Reset", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "OTP Resend Password Reset", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_invalid_otp(self):
+        """Test invalid OTP handling"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": self.otp_test_email, "otp": "000000"}  # Invalid OTP
+        )
+        
+        # Should fail with 400 status
+        if not success and status == 400 and "Invalid or expired OTP" in str(response):
+            self.log_test_result("otp_authentication", "Invalid OTP Handling", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Invalid OTP Handling", False, 
+                               f"Expected 400 error, got Status: {status}, Response: {response}")
+            return False
+    
+    async def test_expired_otp_logic(self):
+        """Test expired OTP logic by checking database expiration"""
+        try:
+            if not self.mongo_client:
+                await self.setup_mongo_connection()
+            
+            db = self.mongo_client['outreach_hub']
+            
+            # Check if there are any OTPs with expiration logic
+            otp_doc = await db.otps.find_one({})
+            
+            if otp_doc and "expires_at" in otp_doc:
+                # Check that expires_at is a future datetime
+                from datetime import datetime
+                expires_at = otp_doc["expires_at"]
+                created_at = otp_doc["created_at"]
+                
+                # Should expire 10 minutes after creation
+                expected_expiry = created_at.timestamp() + (10 * 60)  # 10 minutes
+                actual_expiry = expires_at.timestamp()
+                
+                # Allow 1 minute tolerance
+                if abs(actual_expiry - expected_expiry) < 60:
+                    self.log_test_result("otp_authentication", "OTP Expiration Logic", True, 
+                                       "OTP expires 10 minutes after creation")
+                    return True
+                else:
+                    self.log_test_result("otp_authentication", "OTP Expiration Logic", False, 
+                                       f"Expiry time incorrect: expected ~{expected_expiry}, got {actual_expiry}")
+                    return False
+            else:
+                self.log_test_result("otp_authentication", "OTP Expiration Logic", False, 
+                                   "No OTP found in database to check expiration")
+                return False
+                
+        except Exception as e:
+            self.log_test_result("otp_authentication", "OTP Expiration Logic", False, 
+                               f"Error checking expiration: {str(e)}")
+            return False
+    
+    async def test_email_already_registered(self):
+        """Test registration with already registered email"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": self.otp_test_email, "password": "AnotherPassword123!"}
+        )
+        
+        # Should fail with 400 status
+        if not success and status == 400 and "already registered" in str(response):
+            self.log_test_result("otp_authentication", "Email Already Registered", True)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Email Already Registered", False, 
+                               f"Expected 400 error, got Status: {status}, Response: {response}")
+            return False
+    
+    async def test_nonexistent_email_password_reset(self):
+        """Test password reset with non-existent email"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": "nonexistent@example.com"}
+        )
+        
+        # Should succeed but not reveal if email exists (security)
+        if success and response.get("success") and "If your email is registered" in response.get("message", ""):
+            self.log_test_result("otp_authentication", "Non-existent Email Password Reset", True, 
+                               "Security: doesn't reveal if email exists")
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Non-existent Email Password Reset", False, 
+                               f"Status: {status}, Response: {response}")
+            return False
+    
+    async def test_smtp_configuration(self):
+        """Test SMTP configuration for OTP emails"""
+        import os
+        
+        smtp_user = os.environ.get('SMTP_USER')
+        smtp_password = os.environ.get('SMTP_PASSWORD')
+        smtp_host = os.environ.get('SMTP_HOST')
+        
+        expected_user = "sashadhagle@gmail.com"
+        expected_host = "smtp.gmail.com"
+        
+        if smtp_user == expected_user and smtp_host == expected_host and smtp_password:
+            self.log_test_result("otp_authentication", "SMTP Configuration", True, 
+                               f"SMTP configured: {smtp_user} via {smtp_host}")
+            return True
+        else:
+            self.log_test_result("otp_authentication", "SMTP Configuration", False, 
+                               f"SMTP config issue - User: {smtp_user}, Host: {smtp_host}, Password: {'Set' if smtp_password else 'Not set'}")
+            return False
+    
+    async def cleanup_test_user_by_email(self, email: str):
+        """Cleanup test user by email"""
+        try:
+            if not self.mongo_client:
+                await self.setup_mongo_connection()
+            
+            db = self.mongo_client['outreach_hub']
+            await db.users.delete_many({"email": email})
+            await db.otps.delete_many({"email": email.lower()})
+        except Exception as e:
+            logger.error(f"Error cleaning up user {email}: {e}")
+
     # ==================== CREDITS AND PLANS TESTS ====================
     
     async def test_initial_credits(self):
