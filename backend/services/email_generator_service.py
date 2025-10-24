@@ -152,11 +152,12 @@ Generate the email now:"""
             }
             
         except Exception as e:
-            logger.error(f"Error generating email: {e}")
+            logger.error(f"Error generating email with key: {e}")
+            if key_id:
+                await KeyPoolService.mark_key_failed(db, key_id)
             return {
-                "subject": "Error generating subject",
-                "body": f"Error generating email: {str(e)}",
-                "full_content": f"Error: {str(e)}"
+                "subject": "",
+                "body": ""
             }
     
     @staticmethod
