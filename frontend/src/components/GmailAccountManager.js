@@ -11,16 +11,16 @@ import {
 import { toast } from 'sonner';
 import { Mail, Trash2, Plus, Loader2 } from 'lucide-react';
 
-const GmailAccountManager = ({ open, onOpenChange }) => {
+const GmailAccountManager = ({ open, onOpenChange, embedded = false }) => {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [connecting, setConnecting] = useState(false);
 
   useEffect(() => {
-    if (open) {
+    if (open || embedded) {
       fetchAccounts();
     }
-  }, [open]);
+  }, [open, embedded]);
 
   const fetchAccounts = async () => {
     try {
