@@ -346,6 +346,11 @@ const EnhancedAdminPanel = () => {
             </Card>
           </TabsContent>
 
+          {/* API Keys Tab */}
+          <TabsContent value="apikeys">
+            <AdminAPIKeysManager />
+          </TabsContent>
+
           {/* SEO Tab */}
           <TabsContent value="seo">
             <Card className="glass-card border-none">
