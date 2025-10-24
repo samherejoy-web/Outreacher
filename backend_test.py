@@ -1537,6 +1537,10 @@ Content-Type: text/csv\r
             await self.test_email_already_registered()
             await self.test_nonexistent_email_password_reset()
             
+            # Test 6: OTP Verification Bug
+            logger.info("\n🐛 Testing OTP Verification Bug...")
+            await self.test_otp_verification_bug()
+            
         finally:
             # Cleanup
             await self.cleanup_test_otp_user()
