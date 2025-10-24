@@ -12,6 +12,7 @@ import CampaignDetail from './pages/CampaignDetail';
 import Pricing from './pages/Pricing';
 import APIKeys from './pages/APIKeys';
 import AdminPanel from './pages/EnhancedAdminPanel';
+import Settings from './pages/Settings';
 import './App.css';
 
 // Protected Route Component
