@@ -323,16 +323,28 @@ class OutreachHubTester:
     
     async def test_reset_password(self):
         """Test password reset with OTP"""
-        if not hasattr(self, 'reset_otp'):
+        # Get fresh OTP from database (in case the verify step consumed it)
+        otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
+        
+        if not otp:
+            # If no OTP found, request a new one
+            await self.make_request(
+                "POST", "/auth/forgot-password",
+                {"email": self.otp_test_email}
+            )
+            await asyncio.sleep(1)  # Wait for OTP generation
+            otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
+        
+        if not otp:
             self.log_test_result("otp_authentication", "Reset Password", False, 
-                               "No reset OTP available")
+                               "Could not get OTP for password reset")
             return False
         
         success, response, status = await self.make_request(
             "POST", "/auth/reset-password",
             {
                 "email": self.otp_test_email,
-                "otp": self.reset_otp,
+                "otp": otp,
                 "new_password": self.otp_new_password
             }
         )
