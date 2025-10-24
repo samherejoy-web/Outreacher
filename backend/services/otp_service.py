@@ -90,7 +90,9 @@ class OTPService:
         Returns:
             tuple: (is_valid, user_data)
         """
-        otp_doc = await self.collection.find_one({
+        collection = self.get_collection()
+        
+        otp_doc = await collection.find_one({
             "email": email.lower(),
             "otp": otp,
             "purpose": purpose,
@@ -104,11 +106,11 @@ class OTPService:
         # Check if expired
         if datetime.utcnow() > otp_doc["expires_at"]:
             logger.warning(f"Expired OTP for {email}")
-            await self.collection.delete_one({"_id": otp_doc["_id"]})
+            await collection.delete_one({"_id": otp_doc["_id"]})
             return False, None
         
         # Mark as verified
-        await self.collection.update_one(
+        await collection.update_one(
             {"_id": otp_doc["_id"]},
             {"$set": {"verified": True, "verified_at": datetime.utcnow()}}
         )
