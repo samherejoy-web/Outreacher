@@ -500,20 +500,37 @@ class OutreachHubTester:
         """Test SMTP configuration for OTP emails"""
         import os
         
-        smtp_user = os.environ.get('SMTP_USER')
-        smtp_password = os.environ.get('SMTP_PASSWORD')
-        smtp_host = os.environ.get('SMTP_HOST')
-        
-        expected_user = "sashadhagle@gmail.com"
-        expected_host = "smtp.gmail.com"
-        
-        if smtp_user == expected_user and smtp_host == expected_host and smtp_password:
-            self.log_test_result("otp_authentication", "SMTP Configuration", True, 
-                               f"SMTP configured: {smtp_user} via {smtp_host}")
-            return True
-        else:
+        # Try to read from backend .env file
+        try:
+            with open('/app/backend/.env', 'r') as f:
+                env_content = f.read()
+                
+            smtp_user = None
+            smtp_host = None
+            smtp_password = None
+            
+            for line in env_content.split('\n'):
+                if line.startswith('SMTP_USER='):
+                    smtp_user = line.split('=')[1].strip('"')
+                elif line.startswith('SMTP_HOST='):
+                    smtp_host = line.split('=')[1].strip('"')
+                elif line.startswith('SMTP_PASSWORD='):
+                    smtp_password = line.split('=')[1].strip('"')
+            
+            expected_user = "sashadhagle@gmail.com"
+            expected_host = "smtp.gmail.com"
+            
+            if smtp_user == expected_user and smtp_host == expected_host and smtp_password:
+                self.log_test_result("otp_authentication", "SMTP Configuration", True, 
+                                   f"SMTP configured: {smtp_user} via {smtp_host}")
+                return True
+            else:
+                self.log_test_result("otp_authentication", "SMTP Configuration", False, 
+                                   f"SMTP config issue - User: {smtp_user}, Host: {smtp_host}, Password: {'Set' if smtp_password else 'Not set'}")
+                return False
+        except Exception as e:
             self.log_test_result("otp_authentication", "SMTP Configuration", False, 
-                               f"SMTP config issue - User: {smtp_user}, Host: {smtp_host}, Password: {'Set' if smtp_password else 'Not set'}")
+                               f"Error reading SMTP config: {str(e)}")
             return False
     
     async def cleanup_test_user_by_email(self, email: str):
