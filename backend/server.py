@@ -149,6 +149,248 @@ async def change_password(
     
     return {"success": True, "message": "Password changed successfully"}
 
+# ==================== OTP-BASED AUTH ENDPOINTS ====================
+
+@api_router.post("/auth/register-request")
+async def register_request(request_data: RegisterRequest):
+    """Request registration with OTP - Step 1"""
+    db_instance = database.get_db()
+    
+    # Check if user already exists
+    existing_user = await AuthService.get_user_by_email(db_instance, request_data.email)
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Validate password
+    if len(request_data.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long")
+    
+    # Generate and store OTP with user data
+    otp = await otp_service.create_otp(
+        email=request_data.email,
+        purpose="registration",
+        user_data={
+            "email": request_data.email,
+            "password": request_data.password
+        }
+    )
+    
+    # Send OTP via email
+    email_sent = email_service.send_otp_email(
+        to_email=request_data.email,
+        otp=otp,
+        purpose="registration"
+    )
+    
+    if not email_sent:
+        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again.")
+    
+    logger.info(f"Registration OTP sent to {request_data.email}")
+    
+    return {
+        "success": True,
+        "message": "OTP sent to your email. Please verify to complete registration.",
+        "email": request_data.email
+    }
+
+@api_router.post("/auth/register-verify", response_model=Token, status_code=status.HTTP_201_CREATED)
+async def register_verify(verify_data: VerifyOTPRequest):
+    """Verify OTP and complete registration - Step 2"""
+    db_instance = database.get_db()
+    
+    # Verify OTP
+    is_valid, user_data = await otp_service.verify_otp(
+        email=verify_data.email,
+        otp=verify_data.otp,
+        purpose="registration"
+    )
+    
+    if not is_valid:
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    
+    # Check if user was created in the meantime
+    existing_user = await AuthService.get_user_by_email(db_instance, verify_data.email)
+    if existing_user:
+        # Clean up OTP
+        await otp_service.delete_otp(verify_data.email, "registration")
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    # Create user from stored data
+    user_create = UserCreate(
+        email=user_data["email"],
+        password=user_data["password"]
+    )
+    user = await AuthService.create_user(db_instance, user_create)
+    
+    # Clean up OTP
+    await otp_service.delete_otp(verify_data.email, "registration")
+    
+    # Create access token
+    access_token = AuthService.create_access_token(data={"sub": user.id})
+    
+    logger.info(f"User {verify_data.email} registered successfully via OTP")
+    
+    return Token(
+        access_token=access_token,
+        user=UserResponse(**user.model_dump())
+    )
+
+@api_router.post("/auth/forgot-password")
+async def forgot_password(request_data: ForgotPasswordRequest):
+    """Request password reset with OTP"""
+    db_instance = database.get_db()
+    
+    # Check if user exists
+    user = await AuthService.get_user_by_email(db_instance, request_data.email)
+    if not user:
+        # Don't reveal if email exists or not for security
+        return {
+            "success": True,
+            "message": "If your email is registered, you will receive an OTP shortly.",
+            "email": request_data.email
+        }
+    
+    # Generate and store OTP
+    otp = await otp_service.create_otp(
+        email=request_data.email,
+        purpose="password_reset"
+    )
+    
+    # Send OTP via email
+    email_sent = email_service.send_otp_email(
+        to_email=request_data.email,
+        otp=otp,
+        purpose="password_reset"
+    )
+    
+    if not email_sent:
+        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again.")
+    
+    logger.info(f"Password reset OTP sent to {request_data.email}")
+    
+    return {
+        "success": True,
+        "message": "OTP sent to your email. Please check your inbox.",
+        "email": request_data.email
+    }
+
+@api_router.post("/auth/verify-reset-otp")
+async def verify_reset_otp(verify_data: VerifyOTPRequest):
+    """Verify OTP for password reset"""
+    # Verify OTP
+    is_valid, _ = await otp_service.verify_otp(
+        email=verify_data.email,
+        otp=verify_data.otp,
+        purpose="password_reset"
+    )
+    
+    if not is_valid:
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    
+    logger.info(f"Password reset OTP verified for {verify_data.email}")
+    
+    return {
+        "success": True,
+        "message": "OTP verified successfully. You can now reset your password."
+    }
+
+@api_router.post("/auth/reset-password")
+async def reset_password(reset_data: ResetPasswordRequest):
+    """Reset password with verified OTP"""
+    db_instance = database.get_db()
+    
+    # Verify OTP again (for security)
+    is_valid, _ = await otp_service.verify_otp(
+        email=reset_data.email,
+        otp=reset_data.otp,
+        purpose="password_reset"
+    )
+    
+    if not is_valid:
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    
+    # Check if user exists
+    user = await AuthService.get_user_by_email(db_instance, reset_data.email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Validate new password
+    if len(reset_data.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters long")
+    
+    # Hash new password
+    new_password_hash = AuthService.hash_password(reset_data.new_password)
+    
+    # Update password in database
+    await db_instance.users.update_one(
+        {"id": user.id},
+        {"$set": {
+            "password_hash": new_password_hash,
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    # Clean up OTP
+    await otp_service.delete_otp(reset_data.email, "password_reset")
+    
+    logger.info(f"Password reset successfully for {reset_data.email}")
+    
+    return {
+        "success": True,
+        "message": "Password reset successfully. You can now login with your new password."
+    }
+
+@api_router.post("/auth/resend-otp")
+async def resend_otp(request_data: dict):
+    """Resend OTP for registration or password reset"""
+    email = request_data.get("email")
+    purpose = request_data.get("purpose", "registration")  # registration or password_reset
+    
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    
+    if purpose not in ["registration", "password_reset"]:
+        raise HTTPException(status_code=400, detail="Invalid purpose")
+    
+    # For registration, get the stored user data
+    if purpose == "registration":
+        # Find existing OTP record to get user data
+        otp_doc = await database.get_db().otps.find_one({
+            "email": email.lower(),
+            "purpose": purpose
+        })
+        
+        if not otp_doc:
+            raise HTTPException(status_code=400, detail="No pending registration found. Please start registration again.")
+        
+        user_data = otp_doc.get("user_data", {})
+    else:
+        user_data = None
+    
+    # Generate new OTP
+    otp = await otp_service.create_otp(
+        email=email,
+        purpose=purpose,
+        user_data=user_data
+    )
+    
+    # Send OTP via email
+    email_sent = email_service.send_otp_email(
+        to_email=email,
+        otp=otp,
+        purpose=purpose
+    )
+    
+    if not email_sent:
+        raise HTTPException(status_code=500, detail="Failed to send OTP email. Please try again.")
+    
+    logger.info(f"OTP resent to {email} (purpose: {purpose})")
+    
+    return {
+        "success": True,
+        "message": "OTP sent to your email."
+    }
+
 # ==================== USER ENDPOINTS ====================
 
 @api_router.get("/users/credits", response_model=dict)
