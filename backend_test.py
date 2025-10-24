@@ -40,6 +40,12 @@ class OutreachHubTester:
         self.test_email = "test@example.com"
         self.test_password = "Test123!"
         
+        # OTP test data
+        self.otp_test_email = "otptest@example.com"
+        self.otp_test_password = "OTPTest123!"
+        self.otp_new_password = "NewOTPTest123!"
+        self.mongo_client = None
+        
         # Test recipients with email addresses for Gmail integration testing
         self.test_recipients = [
             {
