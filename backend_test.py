@@ -1407,6 +1407,67 @@ Content-Type: text/csv\r
                                f"No credits used (credits_used: {credits_used}, processed: {processed_recipients})")
             return False
 
+    async def run_otp_authentication_tests(self):
+        """Run comprehensive OTP authentication tests"""
+        logger.info("🔐 Starting OTP Authentication Tests")
+        logger.info(f"Backend URL: {self.api_url}")
+        
+        await self.setup_session()
+        
+        try:
+            # Setup MongoDB connection
+            await self.setup_mongo_connection()
+            
+            # Test 1: SMTP Configuration
+            logger.info("\n📧 Testing SMTP Configuration...")
+            await self.test_smtp_configuration()
+            
+            # Test 2: Registration with OTP Flow
+            logger.info("\n📝 Testing Registration with OTP Flow...")
+            
+            # Step 1: Registration Request
+            await self.test_otp_registration_request()
+            
+            # Step 2: Registration Verify
+            await self.test_otp_registration_verify()
+            
+            # Test 3: Forgot Password Flow
+            logger.info("\n🔑 Testing Forgot Password Flow...")
+            
+            # Step 1: Forgot Password Request
+            await self.test_forgot_password_request()
+            
+            # Step 2: Verify Reset OTP
+            await self.test_verify_reset_otp()
+            
+            # Step 3: Reset Password
+            await self.test_reset_password()
+            
+            # Step 4: Login with New Password
+            await self.test_login_with_new_password()
+            
+            # Test 4: OTP Resend
+            logger.info("\n🔄 Testing OTP Resend...")
+            await self.test_otp_resend_registration()
+            await self.test_otp_resend_password_reset()
+            
+            # Test 5: Edge Cases
+            logger.info("\n⚠️ Testing Edge Cases...")
+            await self.test_invalid_otp()
+            await self.test_expired_otp_logic()
+            await self.test_email_already_registered()
+            await self.test_nonexistent_email_password_reset()
+            
+        finally:
+            # Cleanup
+            await self.cleanup_test_otp_user()
+            if self.mongo_client:
+                self.mongo_client.close()
+            await self.cleanup_session()
+        
+        # Print summary
+        self.print_test_summary()
+
     async def run_campaign_flow_tests(self):
         """Run the specific campaign flow tests requested in the review"""
         logger.info("🚀 Starting Campaign Flow Tests (Review Request)")
