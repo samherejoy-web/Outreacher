@@ -596,6 +596,70 @@ class OutreachHubTester:
                                f"Error reading SMTP config: {str(e)}")
             return False
     
+    async def test_otp_verification_bug(self):
+        """Test to identify the OTP verification bug between verify-reset-otp and reset-password"""
+        bug_test_email = "bugtest@example.com"
+        await self.cleanup_test_user_by_email(bug_test_email)
+        
+        # Register user first
+        await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": bug_test_email, "password": "BugTest123!"}
+        )
+        
+        reg_otp = await self.get_otp_from_database(bug_test_email, "registration")
+        if reg_otp:
+            await self.make_request(
+                "POST", "/auth/register-verify",
+                {"email": bug_test_email, "otp": reg_otp}
+            )
+        
+        await asyncio.sleep(2)
+        
+        # Request password reset
+        await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": bug_test_email}
+        )
+        
+        await asyncio.sleep(1)
+        
+        # Get OTP
+        otp = await self.get_otp_from_database(bug_test_email, "password_reset")
+        
+        if not otp:
+            self.log_test_result("otp_authentication", "OTP Verification Bug Test", False, 
+                               "Could not get OTP for bug test")
+            await self.cleanup_test_user_by_email(bug_test_email)
+            return False
+        
+        # Step 1: Verify OTP (this marks it as verified)
+        verify_success, verify_response, verify_status = await self.make_request(
+            "POST", "/auth/verify-reset-otp",
+            {"email": bug_test_email, "otp": otp}
+        )
+        
+        # Step 2: Try to reset password with same OTP (should fail due to bug)
+        reset_success, reset_response, reset_status = await self.make_request(
+            "POST", "/auth/reset-password",
+            {
+                "email": bug_test_email,
+                "otp": otp,
+                "new_password": "NewBugTest123!"
+            }
+        )
+        
+        # This demonstrates the bug: verify_success should be True, but reset_success will be False
+        if verify_success and not reset_success and "Invalid or expired OTP" in str(reset_response):
+            self.log_test_result("otp_authentication", "OTP Verification Bug Test", True, 
+                               "BUG IDENTIFIED: verify-reset-otp marks OTP as verified, but reset-password requires unverified OTP")
+        else:
+            self.log_test_result("otp_authentication", "OTP Verification Bug Test", False, 
+                               f"Unexpected behavior - Verify: {verify_success}, Reset: {reset_success}")
+        
+        await self.cleanup_test_user_by_email(bug_test_email)
+        return True
+
     async def cleanup_test_user_by_email(self, email: str):
         """Cleanup test user by email"""
         try:
