@@ -3,6 +3,8 @@ import asyncio
 from typing import Dict, Any, List, Optional
 from bs4 import BeautifulSoup
 from config import config
+from models import ApiKeyType
+from services.key_pool_service import KeyPoolService
 import logging
 
 logger = logging.getLogger(__name__)
@@ -11,21 +13,77 @@ class ScraperService:
     """Service for web scraping operations (Single Responsibility Principle)"""
     
     @staticmethod
-    async def scrape_linkedin_profiles(urls: List[str]) -> List[Dict[str, Any]]:
-        """Scrape LinkedIn profiles using BrightData API"""
+    async def scrape_linkedin_profiles(db, urls: List[str], max_retries: int = 3) -> List[Dict[str, Any]]:
+        """
+        Scrape LinkedIn profiles using BrightData API with key pool and automatic failover
+        """
+        if not urls:
+            return []
+            
+        data = [{"url": url} for url in urls if url]
+        if not data:
+            return []
+        
+        # Try with multiple keys from pool
+        for attempt in range(max_retries):
+            try:
+                # Get next available key from pool
+                key_doc = await KeyPoolService.get_next_key(db, ApiKeyType.BRIGHTDATA)
+                
+                if not key_doc:
+                    logger.error("No BrightData keys available in pool")
+                    # Fallback to config if pool is empty
+                    if config.BRIGHTDATA_API_KEY:
+                        logger.warning("Falling back to config BRIGHTDATA_API_KEY")
+                        return await ScraperService._scrape_with_key(
+                            config.BRIGHTDATA_API_KEY,
+                            data,
+                            None,
+                            db
+                        )
+                    return []
+                
+                api_key = key_doc['api_key']
+                key_id = key_doc['id']
+                
+                logger.info(f"Attempting BrightData scraping with key {key_id} (attempt {attempt + 1}/{max_retries})")
+                
+                # Attempt scraping with this key
+                result = await ScraperService._scrape_with_key(api_key, data, key_id, db)
+                
+                if result:
+                    logger.info(f"BrightData scraping successful with key {key_id}")
+                    return result
+                
+                # If failed, mark key and try next one
+                await KeyPoolService.mark_key_failed(db, key_id)
+                logger.warning(f"BrightData key {key_id} failed, trying next key...")
+                
+            except Exception as e:
+                logger.error(f"Error in scrape attempt {attempt + 1}: {e}")
+                if attempt == max_retries - 1:
+                    return []
+        
+        logger.error("All BrightData scraping attempts failed")
+        return []
+    
+    @staticmethod
+    async def _scrape_with_key(
+        api_key: str,
+        data: List[Dict[str, str]],
+        key_id: Optional[str],
+        db
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Internal method to scrape with a specific API key"""
         try:
             headers = {
-                "Authorization": f"Bearer {config.BRIGHTDATA_API_KEY}",
+                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             }
             params = {
                 "dataset_id": config.BRIGHTDATA_DATASET_ID,
                 "include_errors": "true",
             }
-            data = [{"url": url} for url in urls if url]
-            
-            if not data:
-                return []
             
             # Make async request to BrightData
             response = await asyncio.to_thread(
@@ -42,11 +100,16 @@ class ScraperService:
                 logger.info(f"LinkedIn scraping initiated: {result}")
                 return result
             else:
-                logger.error(f"LinkedIn scraping failed: {response.status_code}")
-                return []
+                logger.error(f"LinkedIn scraping failed: {response.status_code} - {response.text}")
+                if key_id:
+                    await KeyPoolService.mark_key_failed(db, key_id)
+                return None
+                
         except Exception as e:
-            logger.error(f"Error scraping LinkedIn profiles: {e}")
-            return []
+            logger.error(f"Error scraping with key: {e}")
+            if key_id:
+                await KeyPoolService.mark_key_failed(db, key_id)
+            return None
     
     @staticmethod
     async def scrape_website(url: str) -> Dict[str, Any]:
