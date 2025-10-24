@@ -328,43 +328,84 @@ class OutreachHubTester:
     
     async def test_reset_password_complete_flow(self):
         """Test complete password reset flow (request + reset)"""
-        # Request fresh OTP for password reset
+        # Use a different email to avoid cooldown issues
+        reset_test_email = "resettest@example.com"
+        reset_test_password = "ResetTest123!"
+        
+        # First register this user
+        await self.cleanup_test_user_by_email(reset_test_email)
+        
+        # Register user first
+        reg_success, reg_response, reg_status = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": reset_test_email, "password": reset_test_password}
+        )
+        
+        if reg_success:
+            # Get registration OTP and complete registration
+            reg_otp = await self.get_otp_from_database(reset_test_email, "registration")
+            if reg_otp:
+                await self.make_request(
+                    "POST", "/auth/register-verify",
+                    {"email": reset_test_email, "otp": reg_otp}
+                )
+        
+        await asyncio.sleep(2)  # Wait to avoid cooldown
+        
+        # Now test password reset
         success, response, status = await self.make_request(
             "POST", "/auth/forgot-password",
-            {"email": self.otp_test_email}
+            {"email": reset_test_email}
         )
         
         if not success:
             self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
                                f"Failed to request OTP: {status}, {response}")
+            await self.cleanup_test_user_by_email(reset_test_email)
             return False
         
-        await asyncio.sleep(1)  # Wait for OTP generation
+        await asyncio.sleep(2)  # Wait for OTP generation
         
         # Get OTP from database
-        otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
+        otp = await self.get_otp_from_database(reset_test_email, "password_reset")
         
         if not otp:
             self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
                                "Could not get OTP for password reset")
+            await self.cleanup_test_user_by_email(reset_test_email)
             return False
         
         # Reset password directly (without verify step to avoid OTP consumption)
         success, response, status = await self.make_request(
             "POST", "/auth/reset-password",
             {
-                "email": self.otp_test_email,
+                "email": reset_test_email,
                 "otp": otp,
-                "new_password": self.otp_new_password
+                "new_password": "NewResetTest123!"
             }
         )
         
         if success and response.get("success") and "reset successfully" in response.get("message", ""):
             self.log_test_result("otp_authentication", "Reset Password Complete Flow", True)
+            
+            # Test login with new password
+            login_success, login_response, login_status = await self.make_request(
+                "POST", "/auth/login",
+                {"email": reset_test_email, "password": "NewResetTest123!"}
+            )
+            
+            if login_success:
+                self.log_test_result("otp_authentication", "Login After Password Reset", True)
+            else:
+                self.log_test_result("otp_authentication", "Login After Password Reset", False, 
+                                   f"Login failed: {login_status}, {login_response}")
+            
+            await self.cleanup_test_user_by_email(reset_test_email)
             return True
         else:
             self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
                                f"Status: {status}, Response: {response}")
+            await self.cleanup_test_user_by_email(reset_test_email)
             return False
     
     async def test_login_with_new_password(self):
