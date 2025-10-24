@@ -296,8 +296,15 @@ class OutreachHubTester:
                                f"Status: {status}, Response: {response}")
             return False
     
-    async def test_verify_reset_otp(self):
-        """Test verify reset OTP"""
+    async def test_verify_reset_otp_separate(self):
+        """Test verify reset OTP as separate endpoint"""
+        # Request new OTP for this test
+        await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": self.otp_test_email}
+        )
+        await asyncio.sleep(1)
+        
         # Get OTP from database
         otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
         
@@ -312,8 +319,6 @@ class OutreachHubTester:
         )
         
         if success and response.get("success") and "verified successfully" in response.get("message", ""):
-            # Store OTP for password reset
-            self.reset_otp = otp
             self.log_test_result("otp_authentication", "Verify Reset OTP", True)
             return True
         else:
