@@ -326,25 +326,30 @@ class OutreachHubTester:
                                f"Status: {status}, Response: {response}")
             return False
     
-    async def test_reset_password(self):
-        """Test password reset with OTP"""
-        # Get fresh OTP from database (in case the verify step consumed it)
+    async def test_reset_password_complete_flow(self):
+        """Test complete password reset flow (request + reset)"""
+        # Request fresh OTP for password reset
+        success, response, status = await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": self.otp_test_email}
+        )
+        
+        if not success:
+            self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
+                               f"Failed to request OTP: {status}, {response}")
+            return False
+        
+        await asyncio.sleep(1)  # Wait for OTP generation
+        
+        # Get OTP from database
         otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
         
         if not otp:
-            # If no OTP found, request a new one
-            await self.make_request(
-                "POST", "/auth/forgot-password",
-                {"email": self.otp_test_email}
-            )
-            await asyncio.sleep(1)  # Wait for OTP generation
-            otp = await self.get_otp_from_database(self.otp_test_email, "password_reset")
-        
-        if not otp:
-            self.log_test_result("otp_authentication", "Reset Password", False, 
+            self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
                                "Could not get OTP for password reset")
             return False
         
+        # Reset password directly (without verify step to avoid OTP consumption)
         success, response, status = await self.make_request(
             "POST", "/auth/reset-password",
             {
@@ -355,10 +360,10 @@ class OutreachHubTester:
         )
         
         if success and response.get("success") and "reset successfully" in response.get("message", ""):
-            self.log_test_result("otp_authentication", "Reset Password", True)
+            self.log_test_result("otp_authentication", "Reset Password Complete Flow", True)
             return True
         else:
-            self.log_test_result("otp_authentication", "Reset Password", False, 
+            self.log_test_result("otp_authentication", "Reset Password Complete Flow", False, 
                                f"Status: {status}, Response: {response}")
             return False
     
