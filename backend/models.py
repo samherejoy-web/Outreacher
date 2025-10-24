@@ -238,3 +238,51 @@ class GmailDraftResponse(BaseModel):
     created_count: int
     failed_count: int
     errors: Optional[List[Dict[str, str]]] = None
+
+# API Key Pool Models
+class ApiKeyType(str, Enum):
+    BRIGHTDATA = "brightdata"
+    GROQ = "groq"
+
+class ApiKeyStatus(str, Enum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+    FAILED = "failed"
+
+class ApiKeyPool(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    key_type: ApiKeyType
+    api_key: str
+    label: Optional[str] = None  # Optional label for identification
+    status: ApiKeyStatus = ApiKeyStatus.ACTIVE
+    usage_count: int = 0
+    failure_count: int = 0
+    last_used: Optional[datetime] = None
+    last_failure: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ApiKeyPoolCreate(BaseModel):
+    key_type: ApiKeyType
+    api_key: str
+    label: Optional[str] = None
+
+class ApiKeyPoolUpdate(BaseModel):
+    api_key: Optional[str] = None
+    label: Optional[str] = None
+    status: Optional[ApiKeyStatus] = None
+
+class ApiKeyPoolResponse(BaseModel):
+    id: str
+    key_type: ApiKeyType
+    api_key: str  # Will be masked in response
+    label: Optional[str] = None
+    status: ApiKeyStatus
+    usage_count: int
+    failure_count: int
+    last_used: Optional[datetime] = None
+    last_failure: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
