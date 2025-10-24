@@ -64,6 +64,7 @@ class OutreachHubTester:
         
         self.test_results = {
             "authentication": {"passed": 0, "failed": 0, "details": []},
+            "otp_authentication": {"passed": 0, "failed": 0, "details": []},
             "credits_and_plans": {"passed": 0, "failed": 0, "details": []},
             "api_keys": {"passed": 0, "failed": 0, "details": []},
             "campaigns": {"passed": 0, "failed": 0, "details": []},
