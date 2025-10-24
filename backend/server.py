@@ -896,6 +896,187 @@ async def api_get_credits(current_user: User = Depends(get_user_from_api_key)):
     credits = await CreditService.get_user_credits(db_instance, current_user.id)
     return {"credits": credits, "user_id": current_user.id}
 
+# ==================== ADMIN - API KEY POOL MANAGEMENT ====================
+
+@api_router.post("/admin/api-keys", response_model=ApiKeyPoolResponse)
+async def create_api_key_pool(
+    key_data: ApiKeyPoolCreate,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Create new API key in pool (Admin only)"""
+    db_instance = database.get_db()
+    
+    # Create new key
+    key_pool = ApiKeyPool(**key_data.model_dump())
+    key_dict = key_pool.model_dump()
+    key_dict['created_at'] = key_dict['created_at'].isoformat()
+    key_dict['updated_at'] = key_dict['updated_at'].isoformat()
+    
+    await db_instance.api_key_pool.insert_one(key_dict)
+    
+    logger.info(f"Admin {current_user.email} created new {key_data.key_type} key")
+    
+    # Mask the key in response
+    response = ApiKeyPoolResponse(**key_dict)
+    response.api_key = KeyPoolService.mask_api_key(response.api_key)
+    
+    return response
+
+@api_router.get("/admin/api-keys", response_model=List[ApiKeyPoolResponse])
+async def get_all_api_keys(
+    key_type: Optional[str] = None,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Get all API keys from pool (Admin only)"""
+    db_instance = database.get_db()
+    
+    query = {}
+    if key_type:
+        query["key_type"] = key_type
+    
+    keys = await db_instance.api_key_pool.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Mask keys in response
+    for key in keys:
+        key['api_key'] = KeyPoolService.mask_api_key(key['api_key'])
+        
+        # Convert datetime strings if needed
+        if isinstance(key.get('created_at'), str):
+            key['created_at'] = datetime.fromisoformat(key['created_at'])
+        if isinstance(key.get('updated_at'), str):
+            key['updated_at'] = datetime.fromisoformat(key['updated_at'])
+        if key.get('last_used') and isinstance(key['last_used'], str):
+            key['last_used'] = datetime.fromisoformat(key['last_used'])
+        if key.get('last_failure') and isinstance(key['last_failure'], str):
+            key['last_failure'] = datetime.fromisoformat(key['last_failure'])
+    
+    return keys
+
+@api_router.get("/admin/api-keys/{key_id}", response_model=ApiKeyPoolResponse)
+async def get_api_key_by_id(
+    key_id: str,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Get specific API key details (Admin only)"""
+    db_instance = database.get_db()
+    
+    key = await db_instance.api_key_pool.find_one({"id": key_id}, {"_id": 0})
+    
+    if not key:
+        raise HTTPException(status_code=404, detail="API key not found")
+    
+    # Convert datetime strings if needed
+    if isinstance(key.get('created_at'), str):
+        key['created_at'] = datetime.fromisoformat(key['created_at'])
+    if isinstance(key.get('updated_at'), str):
+        key['updated_at'] = datetime.fromisoformat(key['updated_at'])
+    if key.get('last_used') and isinstance(key['last_used'], str):
+        key['last_used'] = datetime.fromisoformat(key['last_used'])
+    if key.get('last_failure') and isinstance(key['last_failure'], str):
+        key['last_failure'] = datetime.fromisoformat(key['last_failure'])
+    
+    # Mask key
+    key['api_key'] = KeyPoolService.mask_api_key(key['api_key'])
+    
+    return ApiKeyPoolResponse(**key)
+
+@api_router.put("/admin/api-keys/{key_id}", response_model=ApiKeyPoolResponse)
+async def update_api_key(
+    key_id: str,
+    key_update: ApiKeyPoolUpdate,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Update API key in pool (Admin only)"""
+    db_instance = database.get_db()
+    
+    # Check if key exists
+    existing_key = await db_instance.api_key_pool.find_one({"id": key_id})
+    if not existing_key:
+        raise HTTPException(status_code=404, detail="API key not found")
+    
+    # Build update data
+    update_data = {k: v for k, v in key_update.model_dump().items() if v is not None}
+    update_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+    
+    # Update key
+    await db_instance.api_key_pool.update_one(
+        {"id": key_id},
+        {"$set": update_data}
+    )
+    
+    logger.info(f"Admin {current_user.email} updated API key {key_id}")
+    
+    # Get updated key
+    updated_key = await db_instance.api_key_pool.find_one({"id": key_id}, {"_id": 0})
+    
+    # Convert datetime strings
+    if isinstance(updated_key.get('created_at'), str):
+        updated_key['created_at'] = datetime.fromisoformat(updated_key['created_at'])
+    if isinstance(updated_key.get('updated_at'), str):
+        updated_key['updated_at'] = datetime.fromisoformat(updated_key['updated_at'])
+    if updated_key.get('last_used') and isinstance(updated_key['last_used'], str):
+        updated_key['last_used'] = datetime.fromisoformat(updated_key['last_used'])
+    if updated_key.get('last_failure') and isinstance(updated_key['last_failure'], str):
+        updated_key['last_failure'] = datetime.fromisoformat(updated_key['last_failure'])
+    
+    # Mask key
+    updated_key['api_key'] = KeyPoolService.mask_api_key(updated_key['api_key'])
+    
+    return ApiKeyPoolResponse(**updated_key)
+
+@api_router.delete("/admin/api-keys/{key_id}")
+async def delete_api_key(
+    key_id: str,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Delete API key from pool (Admin only)"""
+    db_instance = database.get_db()
+    
+    result = await db_instance.api_key_pool.delete_one({"id": key_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="API key not found")
+    
+    logger.info(f"Admin {current_user.email} deleted API key {key_id}")
+    
+    return {"success": True, "message": "API key deleted successfully"}
+
+@api_router.get("/admin/api-keys-stats/{key_type}")
+async def get_key_pool_stats(
+    key_type: str,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Get statistics for a specific key pool (Admin only)"""
+    db_instance = database.get_db()
+    
+    try:
+        key_type_enum = ApiKeyType(key_type)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid key type. Must be one of: {', '.join([e.value for e in ApiKeyType])}")
+    
+    stats = await KeyPoolService.get_pool_stats(db_instance, key_type_enum)
+    
+    return stats
+
+@api_router.post("/admin/api-keys/{key_id}/reset-failures")
+async def reset_key_failures(
+    key_id: str,
+    current_user: User = Depends(get_current_admin_user)
+):
+    """Reset failure count for an API key (Admin only)"""
+    db_instance = database.get_db()
+    
+    # Check if key exists
+    key = await db_instance.api_key_pool.find_one({"id": key_id})
+    if not key:
+        raise HTTPException(status_code=404, detail="API key not found")
+    
+    await KeyPoolService.reset_key_failures(db_instance, key_id)
+    
+    logger.info(f"Admin {current_user.email} reset failures for API key {key_id}")
+    
+    return {"success": True, "message": "Failure count reset successfully"}
+
 # Include router in app
 app.include_router(api_router)
 
