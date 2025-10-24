@@ -1,6 +1,8 @@
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 import asyncio
 from config import config
+from models import ApiKeyType
+from services.key_pool_service import KeyPoolService
 import logging
 import json
 
@@ -11,21 +13,89 @@ class EmailGeneratorService:
     
     @staticmethod
     async def generate_email(
+        db,
         sender_profile: Dict[str, Any],
         recipient_data: Dict[str, Any],
         tone: str,
-        intent: str
+        intent: str,
+        max_retries: int = 3
     ) -> Dict[str, str]:
-        """Generate personalized cold email using Groq API
+        """
+        Generate personalized cold email using Groq API with key pool and automatic failover
         
         Returns:
             Dict with 'subject' and 'body' keys
         """
+        # Try with multiple keys from pool
+        for attempt in range(max_retries):
+            try:
+                # Get next available key from pool
+                key_doc = await KeyPoolService.get_next_key(db, ApiKeyType.GROQ)
+                
+                if not key_doc:
+                    logger.error("No Groq keys available in pool")
+                    # Fallback to config if pool is empty
+                    if config.GROQ_API_KEY:
+                        logger.warning("Falling back to config GROQ_API_KEY")
+                        return await EmailGeneratorService._generate_with_key(
+                            config.GROQ_API_KEY,
+                            sender_profile,
+                            recipient_data,
+                            tone,
+                            intent,
+                            None,
+                            db
+                        )
+                    return {"subject": "Personalized Outreach", "body": ""}
+                
+                api_key = key_doc['api_key']
+                key_id = key_doc['id']
+                
+                logger.info(f"Attempting email generation with Groq key {key_id} (attempt {attempt + 1}/{max_retries})")
+                
+                # Attempt generation with this key
+                result = await EmailGeneratorService._generate_with_key(
+                    api_key,
+                    sender_profile,
+                    recipient_data,
+                    tone,
+                    intent,
+                    key_id,
+                    db
+                )
+                
+                if result and result.get('subject'):
+                    logger.info(f"Email generation successful with key {key_id}")
+                    return result
+                
+                # If failed, mark key and try next one
+                await KeyPoolService.mark_key_failed(db, key_id)
+                logger.warning(f"Groq key {key_id} failed, trying next key...")
+                
+            except Exception as e:
+                logger.error(f"Error in generation attempt {attempt + 1}: {e}")
+                if attempt == max_retries - 1:
+                    return {"subject": "Personalized Outreach", "body": ""}
+        
+        logger.error("All Groq generation attempts failed")
+        return {"subject": "Personalized Outreach", "body": ""}
+    
+    @staticmethod
+    async def _generate_with_key(
+        api_key: str,
+        sender_profile: Dict[str, Any],
+        recipient_data: Dict[str, Any],
+        tone: str,
+        intent: str,
+        key_id: Optional[str],
+        db
+    ) -> Dict[str, str]:
+        """Internal method to generate email with a specific API key"""
         try:
             # Import Groq client
             from groq import AsyncGroq
             
-            client = AsyncGroq(api_key=config.GROQ_API_KEY)
+            client = AsyncGroq(api_key=api_key)
             
             # Build context from scraped data
             sender_context = EmailGeneratorService._build_sender_context(sender_profile)
