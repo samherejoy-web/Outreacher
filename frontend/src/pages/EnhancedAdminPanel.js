@@ -198,6 +198,10 @@ const EnhancedAdminPanel = () => {
               <DollarSign className="h-4 w-4 mr-2" />
               Transactions
             </TabsTrigger>
+            <TabsTrigger value="apikeys" className="data-[state=active]:bg-white">
+              <Key className="h-4 w-4 mr-2" />
+              API Keys
+            </TabsTrigger>
             <TabsTrigger value="seo" className="data-[state=active]:bg-white">
               <Settings className="h-4 w-4 mr-2" />
               SEO
