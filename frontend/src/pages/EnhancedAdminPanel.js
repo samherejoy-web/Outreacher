@@ -7,6 +7,7 @@ import { Label } from '../components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Badge } from '../components/ui/badge';
 import { toast } from 'sonner';
+import AdminAPIKeysManager from '../components/AdminAPIKeysManager';
 import { 
   Users, 
   Mail, 
@@ -19,7 +20,8 @@ import {
   Minus,
   Ban,
   CheckCircle,
-  Search
+  Search,
+  Key
 } from 'lucide-react';
 
 const EnhancedAdminPanel = () => {
