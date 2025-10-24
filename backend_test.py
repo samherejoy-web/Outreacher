@@ -1737,8 +1737,8 @@ async def main():
     """Main test function"""
     tester = OutreachHubTester()
     
-    # Run the specific campaign flow tests requested in the review
-    await tester.run_campaign_flow_tests()
+    # Run the OTP authentication tests as requested in the review
+    await tester.run_otp_authentication_tests()
 
 
 if __name__ == "__main__":
