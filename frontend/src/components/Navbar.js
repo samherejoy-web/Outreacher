@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from './ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
-import { Mail, User, LogOut, LayoutDashboard, Key, CreditCard } from 'lucide-react';
+import { Mail, User, LogOut, LayoutDashboard, Key, CreditCard, Settings as SettingsIcon } from 'lucide-react';
 
 const Navbar = () => {
   const { user, logout, isAuthenticated, isAdmin } = useAuth();
