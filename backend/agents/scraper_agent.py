@@ -35,8 +35,8 @@ class ProfileScraperAgent(BaseAgent):
             
             if linkedin_urls:
                 try:
-                    # Scrape profiles using BrightData
-                    results = await ScraperService.scrape_linkedin_profiles(linkedin_urls)
+                    # Scrape profiles using BrightData with key pool
+                    results = await ScraperService.scrape_linkedin_profiles(self.db, linkedin_urls)
                     
                     # Update state with results
                     state.update("linkedin_scrape_results", results)
