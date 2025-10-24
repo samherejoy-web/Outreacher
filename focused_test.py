@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 class FocusedTester:
     def __init__(self):
-        self.base_url = "https://redis-rq-sync.preview.emergentagent.com"
+        self.base_url = "https://app-sync-reboot.preview.emergentagent.com"
         self.api_url = f"{self.base_url}/api"
         self.session = None
         self.auth_token = None
