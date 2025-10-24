@@ -5,7 +5,6 @@ import random
 import string
 from datetime import datetime, timedelta
 from typing import Optional, Dict
-from database import db
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,10 +14,14 @@ class OTPService:
     """Service for managing OTPs"""
     
     def __init__(self):
-        self.collection = db.otps
         self.otp_length = 6
         self.expiry_minutes = 10
         self.resend_cooldown_seconds = 60
+    
+    def get_collection(self):
+        """Get OTP collection from database"""
+        from database import db
+        return db.get_db().otps
     
     def generate_otp(self) -> str:
         """Generate a random 6-digit OTP"""
