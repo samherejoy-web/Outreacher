@@ -56,6 +56,10 @@ const Navbar = () => {
                       <LayoutDashboard className="h-4 w-4 mr-2" />
                       Dashboard
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate('/settings')} data-testid="menu-settings">
+                      <SettingsIcon className="h-4 w-4 mr-2" />
+                      Settings
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => navigate('/api-keys')} data-testid="menu-api-keys">
                       <Key className="h-4 w-4 mr-2" />
                       API Keys
