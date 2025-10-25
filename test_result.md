@@ -640,6 +640,40 @@ test_plan:
 
 agent_communication:
   - agent: "main"
+    message: "✅ GOOGLE OAUTH REDIRECT_URI FIX COMPLETED (2025-10-25):
+    
+    ROOT CAUSE IDENTIFIED:
+    ❌ CORS_ORIGINS was set to '*' in backend/.env
+    ❌ This caused redirect_uri to fallback to http://localhost:8001/api/gmail/callback
+    ❌ But the actual app is at https://api-redirect-fix.preview.emergentagent.com
+    ❌ Mismatch caused Google OAuth Error 400: redirect_uri_mismatch
+    
+    FIXES APPLIED:
+    ✅ Updated CORS_ORIGINS in backend/.env to: https://api-redirect-fix.preview.emergentagent.com
+    ✅ Installed Redis server (v7.0.15)
+    ✅ Created supervisor configs for Redis (priority 1) and 4 RQ workers (priority 2)
+    ✅ Fixed RQ worker config to use correct Python path (/root/.venv/bin/python)
+    ✅ Restarted all services (Backend, Frontend, Redis, 4x RQ Workers)
+    
+    VERIFICATION:
+    ✅ Redirect URI now correct: https://api-redirect-fix.preview.emergentagent.com/api/gmail/callback
+    ✅ Auth URL generation confirmed working with correct redirect_uri
+    ✅ Client ID: 387382505084-m1tg4q71lulso2m33mr9a7ni8p6qddlt.apps.googleusercontent.com
+    ✅ Client Secret: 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
+    
+    SERVICES STATUS:
+    ✅ Backend: RUNNING (pid 1492)
+    ✅ Frontend: RUNNING (pid 1582)
+    ✅ MongoDB: RUNNING (pid 33)
+    ✅ Redis: RUNNING (pid 1027) - PONG response confirmed
+    ✅ RQ Workers: 4 workers running (worker_0, worker_1, worker_2, worker_3)
+    
+    REQUIRED USER ACTION:
+    ⚠️  User must add this redirect URI in Google Cloud Console:
+       https://api-redirect-fix.preview.emergentagent.com/api/gmail/callback
+    
+    Ready for Gmail OAuth testing after user confirms Google Cloud Console configuration."
+  - agent: "main"
     message: "Implemented Phase 1 and 2: Redis/RQ infrastructure and multi-agent orchestration system. Need to restart backend and test BrightData + Groq integration."
   - agent: "main"
     message: "CRITICAL FIXES IMPLEMENTED (2025-10-14):
