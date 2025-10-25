@@ -596,12 +596,8 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Gmail Account Manager UI"
-    - "Gmail Draft Creator UI"
-    - "Campaign Detail Page Updates"
-    - "Enhanced Admin Panel UI"
-    - "SEO Component Integration"
-    - "UI/UX Improvements"
+    - "OTP-Based Authentication System"
+    - "Production Scalability (10K Users)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
