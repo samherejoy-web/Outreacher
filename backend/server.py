@@ -299,15 +299,15 @@ async def reset_password(reset_data: ResetPasswordRequest):
     """Reset password with verified OTP"""
     db_instance = database.get_db()
     
-    # Verify OTP again (for security)
-    is_valid, _ = await otp_service.verify_otp(
+    # Check if OTP is already verified (from verify-reset-otp step)
+    is_valid, _ = await otp_service.check_verified_otp(
         email=reset_data.email,
         otp=reset_data.otp,
         purpose="password_reset"
     )
     
     if not is_valid:
-        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP. Please verify your OTP first.")
     
     # Check if user exists
     user = await AuthService.get_user_by_email(db_instance, reset_data.email)
