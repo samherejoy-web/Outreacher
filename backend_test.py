@@ -188,6 +188,431 @@ class OutreachHubTester:
             self.log_test_result("authentication", "Get Current User", False, f"Status: {status}, Response: {response}")
             return False
 
+    # ==================== CRITICAL OTP SECURITY FIX TESTS ====================
+    
+    async def test_legacy_register_endpoint_blocked(self):
+        """Test that legacy /auth/register endpoint is blocked (CRITICAL SECURITY FIX)"""
+        success, response, status = await self.make_request(
+            "POST", "/auth/register",
+            {"email": "legacy@test.com", "password": "LegacyTest123!"}
+        )
+        
+        # Should return 410 error (Gone) or be completely blocked
+        if status == 410 or (not success and status >= 400):
+            self.log_test_result("otp_authentication", "Legacy Register Endpoint Blocked", True, 
+                               f"✅ SECURITY FIX: Legacy endpoint blocked with status {status}")
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Legacy Register Endpoint Blocked", False, 
+                               f"❌ SECURITY RISK: Legacy endpoint still accessible - Status: {status}, Response: {response}")
+            return False
+    
+    async def test_otp_registration_flow_complete(self):
+        """Test complete OTP registration flow (2-step) - CRITICAL SECURITY FIX"""
+        timestamp = int(time.time())
+        test_email = f"test-otp-{timestamp}@test.com"
+        test_password = "TestPassword123"
+        
+        # Cleanup any existing user
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # STEP 1: Request OTP registration
+        success1, response1, status1 = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": test_password}
+        )
+        
+        if not success1:
+            self.log_test_result("otp_authentication", "OTP Registration Flow - Step 1", False, 
+                               f"Registration request failed: {status1}, {response1}")
+            return False
+        
+        await asyncio.sleep(2)  # Wait for OTP generation
+        
+        # Get OTP from database
+        otp = await self.get_otp_from_database(test_email, "registration")
+        
+        if not otp:
+            self.log_test_result("otp_authentication", "OTP Registration Flow - Step 2", False, 
+                               "Could not retrieve OTP from database")
+            return False
+        
+        # STEP 2: Verify OTP and complete registration
+        success2, response2, status2 = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": test_email, "otp": otp}
+        )
+        
+        if success2 and "access_token" in response2 and "user" in response2:
+            # Verify user gets 20 free credits
+            temp_token = self.auth_token
+            self.auth_token = response2["access_token"]
+            
+            credits_success, credits_response, _ = await self.make_request("GET", "/users/credits")
+            credits = credits_response.get("credits", 0) if credits_success else 0
+            
+            self.auth_token = temp_token
+            
+            if credits == 20:
+                self.log_test_result("otp_authentication", "OTP Registration Flow Complete", True, 
+                                   f"✅ SECURITY FIX: User registered via OTP with JWT token and 20 free credits")
+                await self.cleanup_test_user_by_email(test_email)
+                return True
+            else:
+                self.log_test_result("otp_authentication", "OTP Registration Flow Complete", False, 
+                                   f"User registered but credits incorrect: {credits}")
+                await self.cleanup_test_user_by_email(test_email)
+                return False
+        else:
+            self.log_test_result("otp_authentication", "OTP Registration Flow Complete", False, 
+                               f"OTP verification failed: {status2}, {response2}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+    
+    async def test_invalid_otp_scenarios(self):
+        """Test invalid OTP scenarios - CRITICAL SECURITY FIX"""
+        timestamp = int(time.time())
+        test_email = f"invalid-otp-{timestamp}@test.com"
+        
+        # Setup registration request first
+        await self.cleanup_test_user_by_email(test_email)
+        await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": "TestPassword123"}
+        )
+        
+        await asyncio.sleep(1)
+        
+        # Test 1: Wrong OTP
+        success1, response1, status1 = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": test_email, "otp": "000000"}
+        )
+        
+        # Test 2: OTP for different email
+        success2, response2, status2 = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": "different@test.com", "otp": "123456"}
+        )
+        
+        # Test 3: Get correct OTP and use it, then try to use it again
+        correct_otp = await self.get_otp_from_database(test_email, "registration")
+        if correct_otp:
+            # Use OTP once (should succeed)
+            success3a, response3a, status3a = await self.make_request(
+                "POST", "/auth/register-verify",
+                {"email": test_email, "otp": correct_otp}
+            )
+            
+            # Try to use same OTP again (should fail)
+            success3b, response3b, status3b = await self.make_request(
+                "POST", "/auth/register-verify",
+                {"email": test_email, "otp": correct_otp}
+            )
+        else:
+            success3a, success3b = False, False
+            status3a, status3b = 0, 0
+            response3a, response3b = "No OTP found", "No OTP found"
+        
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # All invalid scenarios should fail with 400 status
+        invalid_tests_passed = (
+            not success1 and status1 == 400 and
+            not success2 and status2 == 400 and
+            success3a and not success3b and status3b == 400
+        )
+        
+        if invalid_tests_passed:
+            self.log_test_result("otp_authentication", "Invalid OTP Scenarios", True, 
+                               "✅ All invalid OTP scenarios properly rejected")
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Invalid OTP Scenarios", False, 
+                               f"Invalid OTP handling failed - Wrong: {status1}, Different email: {status2}, Reuse: {status3b}")
+            return False
+    
+    async def test_backend_logs_debug_info(self):
+        """Test that backend logs show enhanced OTP debug information"""
+        timestamp = int(time.time())
+        test_email = f"debug-logs-{timestamp}@test.com"
+        
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # Trigger OTP verification to generate logs
+        await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": "TestPassword123"}
+        )
+        
+        await asyncio.sleep(1)
+        
+        # Try to verify with wrong OTP to trigger debug logs
+        await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": test_email, "otp": "000000"}
+        )
+        
+        # Check backend logs for debug information
+        try:
+            with open('/var/log/supervisor/backend.err.log', 'r') as f:
+                logs = f.read()
+            
+            # Look for enhanced logging patterns
+            debug_patterns = [
+                f"Attempting to verify OTP for {test_email}",
+                f"Found",  # "Found X OTP(s) for..."
+                "OTP(s) for",
+                "verified:",
+                "expires_at:"
+            ]
+            
+            patterns_found = sum(1 for pattern in debug_patterns if pattern in logs)
+            
+            if patterns_found >= 3:
+                self.log_test_result("otp_authentication", "Backend Debug Logs", True, 
+                                   f"✅ Enhanced logging working - Found {patterns_found}/5 debug patterns")
+                await self.cleanup_test_user_by_email(test_email)
+                return True
+            else:
+                self.log_test_result("otp_authentication", "Backend Debug Logs", False, 
+                                   f"Enhanced logging insufficient - Found {patterns_found}/5 debug patterns")
+                await self.cleanup_test_user_by_email(test_email)
+                return False
+                
+        except Exception as e:
+            self.log_test_result("otp_authentication", "Backend Debug Logs", False, 
+                               f"Error reading logs: {str(e)}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+    
+    async def test_otp_resend_functionality(self):
+        """Test OTP resend functionality"""
+        timestamp = int(time.time())
+        test_email = f"resend-{timestamp}@test.com"
+        
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # Initial registration request
+        success1, response1, status1 = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": "TestPassword123"}
+        )
+        
+        if not success1:
+            self.log_test_result("otp_authentication", "OTP Resend", False, 
+                               f"Initial registration failed: {status1}, {response1}")
+            return False
+        
+        await asyncio.sleep(2)  # Wait to avoid cooldown
+        
+        # Test resend for registration
+        success2, response2, status2 = await self.make_request(
+            "POST", "/auth/resend-otp",
+            {"email": test_email, "purpose": "registration"}
+        )
+        
+        if success2 and response2.get("success"):
+            # Verify new OTP works
+            new_otp = await self.get_otp_from_database(test_email, "registration")
+            if new_otp:
+                success3, response3, status3 = await self.make_request(
+                    "POST", "/auth/register-verify",
+                    {"email": test_email, "otp": new_otp}
+                )
+                
+                if success3:
+                    self.log_test_result("otp_authentication", "OTP Resend", True, 
+                                       "✅ OTP resend working - new OTP generated and verified")
+                    await self.cleanup_test_user_by_email(test_email)
+                    return True
+                else:
+                    self.log_test_result("otp_authentication", "OTP Resend", False, 
+                                       f"New OTP verification failed: {status3}, {response3}")
+                    await self.cleanup_test_user_by_email(test_email)
+                    return False
+            else:
+                self.log_test_result("otp_authentication", "OTP Resend", False, 
+                                   "Could not retrieve new OTP from database")
+                await self.cleanup_test_user_by_email(test_email)
+                return False
+        else:
+            self.log_test_result("otp_authentication", "OTP Resend", False, 
+                               f"OTP resend failed: {status2}, {response2}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+    
+    async def test_redis_rq_workers_production(self):
+        """Test Redis and RQ Workers for production infrastructure"""
+        # Test Redis connection
+        try:
+            import redis
+            r = redis.Redis(host='localhost', port=6379, db=0)
+            redis_ping = r.ping()
+        except Exception as e:
+            redis_ping = False
+            redis_error = str(e)
+        
+        # Check RQ worker processes
+        import subprocess
+        try:
+            result = subprocess.run(['ps', 'aux'], capture_output=True, text=True)
+            rq_workers = [line for line in result.stdout.split('\n') if 'rq worker' in line and 'python' in line]
+            worker_count = len(rq_workers)
+        except Exception as e:
+            worker_count = 0
+        
+        if redis_ping and worker_count >= 4:
+            self.log_test_result("otp_authentication", "Production Infrastructure", True, 
+                               f"✅ Redis responding (PONG) and {worker_count} RQ workers running")
+            return True
+        else:
+            error_msg = f"Redis: {'OK' if redis_ping else 'FAILED'}, Workers: {worker_count}/4"
+            if not redis_ping:
+                error_msg += f" (Redis error: {redis_error})"
+            self.log_test_result("otp_authentication", "Production Infrastructure", False, error_msg)
+            return False
+    
+    async def test_simple_login_still_works(self):
+        """Test that simple login (no OTP) still works for existing users"""
+        # Use existing OTP user if available, or create one
+        if hasattr(self, 'otp_user_token') and hasattr(self, 'otp_test_email'):
+            test_email = self.otp_test_email
+            test_password = self.otp_test_password
+        else:
+            # Create a user via OTP flow first
+            timestamp = int(time.time())
+            test_email = f"simple-login-{timestamp}@test.com"
+            test_password = "SimpleLogin123!"
+            
+            await self.cleanup_test_user_by_email(test_email)
+            
+            # Register via OTP
+            await self.make_request(
+                "POST", "/auth/register-request",
+                {"email": test_email, "password": test_password}
+            )
+            
+            await asyncio.sleep(1)
+            
+            otp = await self.get_otp_from_database(test_email, "registration")
+            if otp:
+                await self.make_request(
+                    "POST", "/auth/register-verify",
+                    {"email": test_email, "otp": otp}
+                )
+        
+        # Now test simple login
+        success, response, status = await self.make_request(
+            "POST", "/auth/login",
+            {"email": test_email, "password": test_password}
+        )
+        
+        if success and "access_token" in response:
+            self.log_test_result("otp_authentication", "Simple Login Still Works", True, 
+                               "✅ Simple email+password login working for existing users")
+            if 'simple-login-' in test_email:
+                await self.cleanup_test_user_by_email(test_email)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Simple Login Still Works", False, 
+                               f"Simple login failed: {status}, {response}")
+            if 'simple-login-' in test_email:
+                await self.cleanup_test_user_by_email(test_email)
+            return False
+    
+    async def test_password_reset_flow_3_step(self):
+        """Test 3-step password reset flow (forgot-password → verify-reset-otp → reset-password)"""
+        timestamp = int(time.time())
+        test_email = f"pwd-reset-{timestamp}@test.com"
+        test_password = "PasswordReset123!"
+        new_password = "NewPasswordReset123!"
+        
+        await self.cleanup_test_user_by_email(test_email)
+        
+        # First register user via OTP
+        await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": test_email, "password": test_password}
+        )
+        
+        await asyncio.sleep(1)
+        
+        reg_otp = await self.get_otp_from_database(test_email, "registration")
+        if reg_otp:
+            await self.make_request(
+                "POST", "/auth/register-verify",
+                {"email": test_email, "otp": reg_otp}
+            )
+        
+        await asyncio.sleep(2)
+        
+        # STEP 1: Request password reset
+        success1, response1, status1 = await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": test_email}
+        )
+        
+        if not success1:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", False, 
+                               f"Step 1 failed: {status1}, {response1}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+        
+        await asyncio.sleep(1)
+        
+        # STEP 2: Get OTP and verify it
+        reset_otp = await self.get_otp_from_database(test_email, "password_reset")
+        if not reset_otp:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", False, 
+                               "Could not get password reset OTP")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+        
+        success2, response2, status2 = await self.make_request(
+            "POST", "/auth/verify-reset-otp",
+            {"email": test_email, "otp": reset_otp}
+        )
+        
+        if not success2:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", False, 
+                               f"Step 2 failed: {status2}, {response2}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+        
+        # STEP 3: Reset password with verified OTP
+        success3, response3, status3 = await self.make_request(
+            "POST", "/auth/reset-password",
+            {
+                "email": test_email,
+                "otp": reset_otp,
+                "new_password": new_password
+            }
+        )
+        
+        if not success3:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", False, 
+                               f"Step 3 failed: {status3}, {response3}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+        
+        # STEP 4: Verify login with new password
+        success4, response4, status4 = await self.make_request(
+            "POST", "/auth/login",
+            {"email": test_email, "password": new_password}
+        )
+        
+        if success4 and "access_token" in response4:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", True, 
+                               "✅ 3-step password reset flow working completely")
+            await self.cleanup_test_user_by_email(test_email)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "Password Reset 3-Step Flow", False, 
+                               f"Login with new password failed: {status4}, {response4}")
+            await self.cleanup_test_user_by_email(test_email)
+            return False
+
     # ==================== OTP AUTHENTICATION TESTS ====================
     
     async def setup_mongo_connection(self):
