@@ -2382,18 +2382,24 @@ Content-Type: text/csv\r
         self.print_test_summary()
 
     async def run_all_tests(self):
-        """Run all backend tests"""
-        logger.info("🚀 Starting OutreachHub Backend API Tests")
+        """Run all backend tests with priority on OTP security fixes"""
+        logger.info("🚀 CRITICAL OTP SECURITY FIX TESTING - OutreachHub Backend API Tests")
         logger.info(f"Backend URL: {self.api_url}")
         
         await self.setup_session()
         await self.setup_mongo_connection()
         
         try:
-            # PRIORITY: OTP Authentication Flows (Review Request Focus)
-            logger.info("\n🔥 PRIORITY: Testing OTP Authentication Flows (Bug Fix Focus)...")
-            await self.test_otp_flows_comprehensive()
-            await self.test_otp_password_reset_bug_fix()
+            # CRITICAL OTP SECURITY FIX TESTS - HIGHEST PRIORITY
+            logger.info("\n🔥 CRITICAL OTP SECURITY FIX TESTING...")
+            await self.test_legacy_register_endpoint_blocked()
+            await self.test_otp_registration_flow_complete()
+            await self.test_invalid_otp_scenarios()
+            await self.test_backend_logs_debug_info()
+            await self.test_otp_resend_functionality()
+            await self.test_redis_rq_workers_production()
+            await self.test_simple_login_still_works()
+            await self.test_password_reset_flow_3_step()
             
             # Test 1: Authentication Flow
             logger.info("\n📝 Testing Authentication Flow...")
