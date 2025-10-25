@@ -596,69 +596,93 @@ class OutreachHubTester:
                                f"Error reading SMTP config: {str(e)}")
             return False
     
-    async def test_otp_verification_bug(self):
-        """Test to identify the OTP verification bug between verify-reset-otp and reset-password"""
-        bug_test_email = "bugtest@example.com"
-        await self.cleanup_test_user_by_email(bug_test_email)
+    async def test_otp_password_reset_bug_fix(self):
+        """Test the OTP password reset bug fix - 3-step flow should work now"""
+        bug_fix_email = "bugfix@example.com"
+        await self.cleanup_test_user_by_email(bug_fix_email)
         
         # Register user first
         await self.make_request(
             "POST", "/auth/register-request",
-            {"email": bug_test_email, "password": "BugTest123!"}
+            {"email": bug_fix_email, "password": "BugFix123!"}
         )
         
-        reg_otp = await self.get_otp_from_database(bug_test_email, "registration")
+        reg_otp = await self.get_otp_from_database(bug_fix_email, "registration")
         if reg_otp:
             await self.make_request(
                 "POST", "/auth/register-verify",
-                {"email": bug_test_email, "otp": reg_otp}
+                {"email": bug_fix_email, "otp": reg_otp}
             )
         
         await asyncio.sleep(2)
         
-        # Request password reset
-        await self.make_request(
+        # STEP 1: Request password reset
+        forgot_success, forgot_response, forgot_status = await self.make_request(
             "POST", "/auth/forgot-password",
-            {"email": bug_test_email}
+            {"email": bug_fix_email}
         )
+        
+        if not forgot_success:
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Step 1", False, 
+                               f"Forgot password failed: {forgot_status}, {forgot_response}")
+            await self.cleanup_test_user_by_email(bug_fix_email)
+            return False
         
         await asyncio.sleep(1)
         
-        # Get OTP
-        otp = await self.get_otp_from_database(bug_test_email, "password_reset")
+        # STEP 2: Get OTP from database
+        otp = await self.get_otp_from_database(bug_fix_email, "password_reset")
         
         if not otp:
-            self.log_test_result("otp_authentication", "OTP Verification Bug Test", False, 
-                               "Could not get OTP for bug test")
-            await self.cleanup_test_user_by_email(bug_test_email)
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Step 2", False, 
+                               "Could not get OTP from database")
+            await self.cleanup_test_user_by_email(bug_fix_email)
             return False
         
-        # Step 1: Verify OTP (this marks it as verified)
+        # STEP 3: Verify OTP (this marks it as verified=true)
         verify_success, verify_response, verify_status = await self.make_request(
             "POST", "/auth/verify-reset-otp",
-            {"email": bug_test_email, "otp": otp}
+            {"email": bug_fix_email, "otp": otp}
         )
         
-        # Step 2: Try to reset password with same OTP (should fail due to bug)
+        if not verify_success:
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Step 3", False, 
+                               f"OTP verification failed: {verify_status}, {verify_response}")
+            await self.cleanup_test_user_by_email(bug_fix_email)
+            return False
+        
+        # STEP 4: Reset password with verified OTP (THIS IS THE BUG FIX TEST)
         reset_success, reset_response, reset_status = await self.make_request(
             "POST", "/auth/reset-password",
             {
-                "email": bug_test_email,
+                "email": bug_fix_email,
                 "otp": otp,
-                "new_password": "NewBugTest123!"
+                "new_password": "NewBugFix123!"
             }
         )
         
-        # This demonstrates the bug: verify_success should be True, but reset_success will be False
-        if verify_success and not reset_success and "Invalid or expired OTP" in str(reset_response):
-            self.log_test_result("otp_authentication", "OTP Verification Bug Test", True, 
-                               "BUG IDENTIFIED: verify-reset-otp marks OTP as verified, but reset-password requires unverified OTP")
-        else:
-            self.log_test_result("otp_authentication", "OTP Verification Bug Test", False, 
-                               f"Unexpected behavior - Verify: {verify_success}, Reset: {reset_success}")
+        if not reset_success:
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Step 4", False, 
+                               f"Password reset failed after verification: {reset_status}, {reset_response}")
+            await self.cleanup_test_user_by_email(bug_fix_email)
+            return False
         
-        await self.cleanup_test_user_by_email(bug_test_email)
-        return True
+        # STEP 5: Verify password was actually changed by logging in with new password
+        login_success, login_response, login_status = await self.make_request(
+            "POST", "/auth/login",
+            {"email": bug_fix_email, "password": "NewBugFix123!"}
+        )
+        
+        if login_success and "access_token" in login_response:
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Complete Flow", True, 
+                               "✅ BUG FIX VERIFIED: 3-step password reset flow working (forgot → verify → reset → login)")
+            await self.cleanup_test_user_by_email(bug_fix_email)
+            return True
+        else:
+            self.log_test_result("otp_authentication", "OTP Password Reset Bug Fix - Step 5", False, 
+                               f"Login with new password failed: {login_status}, {login_response}")
+            await self.cleanup_test_user_by_email(bug_fix_email)
+            return False
 
     async def cleanup_test_user_by_email(self, email: str):
         """Cleanup test user by email"""
