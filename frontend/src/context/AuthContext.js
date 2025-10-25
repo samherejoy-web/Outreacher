@@ -44,23 +44,24 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (email, password) => {
-    try {
-      const response = await api.post('/auth/register', { email, password });
-      const { access_token, user: userData } = response.data;
-      
-      localStorage.setItem('token', access_token);
-      localStorage.setItem('user', JSON.stringify(userData));
-      setUser(userData);
-      
-      return { success: true };
-    } catch (error) {
-      return {
-        success: false,
-        error: error.response?.data?.detail || 'Registration failed',
-      };
-    }
-  };
+  // DEPRECATED: Legacy register function - Use OTP-based registration in Register.js page
+  // const register = async (email, password) => {
+  //   try {
+  //     const response = await api.post('/auth/register', { email, password });
+  //     const { access_token, user: userData } = response.data;
+  //     
+  //     localStorage.setItem('token', access_token);
+  //     localStorage.setItem('user', JSON.stringify(userData));
+  //     setUser(userData);
+  //     
+  //     return { success: true };
+  //   } catch (error) {
+  //     return {
+  //       success: false,
+  //       error: error.response?.data?.detail || 'Registration failed',
+  //     };
+  //   }
+  // };
 
   const logout = () => {
     localStorage.removeItem('token');
