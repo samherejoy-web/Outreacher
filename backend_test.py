@@ -1420,6 +1420,141 @@ Content-Type: text/csv\r
             except:
                 pass
 
+    async def test_otp_flows_comprehensive(self):
+        """Comprehensive test of all OTP flows as requested in review"""
+        logger.info("🔥 STARTING COMPREHENSIVE OTP FLOWS TEST (PRIORITY: BUG FIX)")
+        
+        # Test 1: Registration Flow (2-step)
+        reg_email = "user@test.com"
+        await self.cleanup_test_user_by_email(reg_email)
+        
+        # Step 1: Registration request
+        reg_req_success, reg_req_response, _ = await self.make_request(
+            "POST", "/auth/register-request",
+            {"email": reg_email, "password": "Test123!"}
+        )
+        
+        if not reg_req_success:
+            self.log_test_result("otp_authentication", "Registration Flow - Request", False, 
+                               f"Registration request failed: {reg_req_response}")
+            return False
+        
+        # Step 2: Get OTP and verify
+        reg_otp = await self.get_otp_from_database(reg_email, "registration")
+        if not reg_otp:
+            self.log_test_result("otp_authentication", "Registration Flow - OTP Retrieval", False, 
+                               "Could not retrieve registration OTP")
+            return False
+        
+        # Step 3: Complete registration
+        reg_verify_success, reg_verify_response, _ = await self.make_request(
+            "POST", "/auth/register-verify",
+            {"email": reg_email, "otp": reg_otp}
+        )
+        
+        if not reg_verify_success or "access_token" not in reg_verify_response:
+            self.log_test_result("otp_authentication", "Registration Flow - Verification", False, 
+                               f"Registration verification failed: {reg_verify_response}")
+            return False
+        
+        # Step 4: Verify user has 20 free credits
+        user_token = reg_verify_response["access_token"]
+        temp_token = self.auth_token
+        self.auth_token = user_token
+        
+        credits_success, credits_response, _ = await self.make_request("GET", "/users/credits")
+        self.auth_token = temp_token
+        
+        if not credits_success or credits_response.get("credits") != 20:
+            self.log_test_result("otp_authentication", "Registration Flow - Free Credits", False, 
+                               f"User doesn't have 20 free credits: {credits_response}")
+            return False
+        
+        self.log_test_result("otp_authentication", "Registration Flow (2-step)", True, 
+                           "✅ Complete registration flow working with 20 free credits")
+        
+        # Test 2: Forgot Password Flow (3-step) - THE CRITICAL BUG FIX
+        logger.info("🔥 TESTING CRITICAL BUG FIX: 3-step password reset flow")
+        
+        # Step 1: Request password reset
+        forgot_success, forgot_response, _ = await self.make_request(
+            "POST", "/auth/forgot-password",
+            {"email": reg_email}
+        )
+        
+        if not forgot_success:
+            self.log_test_result("otp_authentication", "Password Reset Flow - Request", False, 
+                               f"Forgot password request failed: {forgot_response}")
+            return False
+        
+        await asyncio.sleep(1)
+        
+        # Step 2: Get OTP from database
+        reset_otp = await self.get_otp_from_database(reg_email, "password_reset")
+        if not reset_otp:
+            self.log_test_result("otp_authentication", "Password Reset Flow - OTP Retrieval", False, 
+                               "Could not retrieve password reset OTP")
+            return False
+        
+        # Step 3: Verify reset OTP (marks as verified=true)
+        verify_success, verify_response, _ = await self.make_request(
+            "POST", "/auth/verify-reset-otp",
+            {"email": reg_email, "otp": reset_otp}
+        )
+        
+        if not verify_success:
+            self.log_test_result("otp_authentication", "Password Reset Flow - OTP Verification", False, 
+                               f"OTP verification failed: {verify_response}")
+            return False
+        
+        # Step 4: Reset password with verified OTP (THE BUG FIX)
+        reset_success, reset_response, _ = await self.make_request(
+            "POST", "/auth/reset-password",
+            {
+                "email": reg_email,
+                "otp": reset_otp,
+                "new_password": "NewTest123!"
+            }
+        )
+        
+        if not reset_success:
+            self.log_test_result("otp_authentication", "Password Reset Flow - Password Reset", False, 
+                               f"🚨 BUG NOT FIXED: Password reset failed after verification: {reset_response}")
+            return False
+        
+        # Step 5: Verify password was changed by logging in
+        login_success, login_response, _ = await self.make_request(
+            "POST", "/auth/login",
+            {"email": reg_email, "password": "NewTest123!"}
+        )
+        
+        if not login_success or "access_token" not in login_response:
+            self.log_test_result("otp_authentication", "Password Reset Flow - Login Verification", False, 
+                               f"Login with new password failed: {login_response}")
+            return False
+        
+        self.log_test_result("otp_authentication", "Password Reset Flow (3-step) - BUG FIX", True, 
+                           "✅ CRITICAL BUG FIX VERIFIED: 3-step password reset flow working perfectly")
+        
+        # Test 3: Simple Login Flow
+        login_simple_success, login_simple_response, _ = await self.make_request(
+            "POST", "/auth/login",
+            {"email": reg_email, "password": "NewTest123!"}
+        )
+        
+        if login_simple_success and "access_token" in login_simple_response:
+            self.log_test_result("otp_authentication", "Simple Login Flow", True, 
+                               "✅ Simple login with email/password working")
+        else:
+            self.log_test_result("otp_authentication", "Simple Login Flow", False, 
+                               f"Simple login failed: {login_simple_response}")
+        
+        # Cleanup
+        await self.cleanup_test_user_by_email(reg_email)
+        
+        logger.info("🎉 COMPREHENSIVE OTP FLOWS TEST COMPLETED")
+        return True
+
     # ==================== MAIN TEST RUNNER ====================
     
     async def test_first_trial_campaign_status(self):
