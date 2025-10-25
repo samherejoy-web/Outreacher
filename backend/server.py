@@ -717,7 +717,7 @@ async def get_gmail_auth_url(current_user: User = Depends(get_current_user)):
         logger.error(f"Error generating Gmail auth URL: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate authorization URL")
 
-@api_router.get("/gmail/callback", response_model=dict)
+@api_router.get("/gmail/callback")
 async def gmail_oauth_callback(
     code: str,
     state: str
@@ -729,7 +729,29 @@ async def gmail_oauth_callback(
         # Verify user exists
         user = await db_instance.users.find_one({"id": state})
         if not user:
-            raise HTTPException(status_code=400, detail="Invalid state parameter")
+            # Return error HTML
+            html_content = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>Gmail Connection Failed</title>
+                <style>
+                    body { font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+                    .container { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); text-align: center; }
+                    .error { color: #ef4444; font-size: 24px; margin-bottom: 20px; }
+                    .message { color: #6b7280; margin-bottom: 30px; }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="error">❌ Connection Failed</div>
+                    <div class="message">Invalid authentication state. Please try again.</div>
+                    <script>setTimeout(() => window.close(), 3000);</script>
+                </div>
+            </body>
+            </html>
+            """
+            return HTMLResponse(content=html_content, status_code=400)
         
         # Exchange code for tokens
         redirect_uri = f"{config.CORS_ORIGINS[0]}/api/gmail/callback" if config.CORS_ORIGINS[0] != '*' else "http://localhost:8001/api/gmail/callback"
@@ -775,15 +797,68 @@ async def gmail_oauth_callback(
             await db_instance.gmail_accounts.insert_one(account_dict)
         
         # Return success HTML that closes the popup
-        return {
-            "success": True,
-            "message": "Gmail account connected successfully",
-            "email": token_data['email']
-        }
+        html_content = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Gmail Connected Successfully</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }}
+                .container {{ background: white; padding: 40px; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); text-align: center; max-width: 400px; }}
+                .success {{ color: #10b981; font-size: 48px; margin-bottom: 20px; }}
+                .title {{ color: #1f2937; font-size: 24px; font-weight: bold; margin-bottom: 10px; }}
+                .email {{ color: #6b7280; font-size: 16px; margin-bottom: 20px; padding: 10px; background: #f3f4f6; border-radius: 5px; }}
+                .message {{ color: #6b7280; font-size: 14px; }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="success">✓</div>
+                <div class="title">Gmail Account Connected!</div>
+                <div class="email">{token_data['email']}</div>
+                <div class="message">This window will close automatically...</div>
+                <script>
+                    // Notify parent window and close popup
+                    if (window.opener) {{
+                        window.opener.postMessage({{ type: 'gmail-connected', email: '{token_data['email']}' }}, '*');
+                    }}
+                    setTimeout(() => window.close(), 2000);
+                </script>
+            </div>
+        </body>
+        </html>
+        """
+        return HTMLResponse(content=html_content)
         
     except Exception as e:
         logger.error(f"Error in Gmail OAuth callback: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to connect Gmail account: {str(e)}")
+        # Return error HTML
+        html_content = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Gmail Connection Failed</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }}
+                .container {{ background: white; padding: 40px; border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); text-align: center; max-width: 400px; }}
+                .error {{ color: #ef4444; font-size: 48px; margin-bottom: 20px; }}
+                .title {{ color: #1f2937; font-size: 24px; font-weight: bold; margin-bottom: 10px; }}
+                .message {{ color: #6b7280; font-size: 14px; margin-bottom: 20px; }}
+                .details {{ color: #9ca3af; font-size: 12px; padding: 10px; background: #f3f4f6; border-radius: 5px; }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <div class="error">✗</div>
+                <div class="title">Connection Failed</div>
+                <div class="message">Failed to connect Gmail account</div>
+                <div class="details">{str(e)}</div>
+                <script>setTimeout(() => window.close(), 5000);</script>
+            </div>
+        </body>
+        </html>
+        """
+        return HTMLResponse(content=html_content, status_code=500)
 
 @api_router.get("/gmail/accounts", response_model=List[GmailAccountResponse])
 async def get_gmail_accounts(current_user: User = Depends(get_current_user)):
