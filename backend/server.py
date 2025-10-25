@@ -187,6 +187,8 @@ async def register_verify(verify_data: VerifyOTPRequest):
     """Verify OTP and complete registration - Step 2"""
     db_instance = database.get_db()
     
+    logger.info(f"Registration verification attempt for {verify_data.email}")
+    
     # Verify OTP
     is_valid, user_data = await otp_service.verify_otp(
         email=verify_data.email,
@@ -195,7 +197,10 @@ async def register_verify(verify_data: VerifyOTPRequest):
     )
     
     if not is_valid:
+        logger.error(f"OTP verification failed for {verify_data.email}")
         raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    
+    logger.info(f"OTP verified successfully for {verify_data.email}, proceeding to create user")
     
     # Check if user was created in the meantime
     existing_user = await AuthService.get_user_by_email(db_instance, verify_data.email)
