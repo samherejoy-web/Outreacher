@@ -1,22 +1,28 @@
 from typing import Optional, Dict, Any
 from models import Job, JobStatus, Campaign, CampaignStatus
 from rq import Queue
-from redis import Redis
+from redis import Redis, ConnectionPool
 from config import config
 import logging
 from datetime import datetime, timezone, timedelta
 
 logger = logging.getLogger(__name__)
 
+# Create Redis connection pool for better performance with 10K+ users
+redis_pool = ConnectionPool(
+    host=config.REDIS_HOST,
+    port=config.REDIS_PORT,
+    db=config.REDIS_DB,
+    max_connections=config.REDIS_MAX_CONNECTIONS,
+    decode_responses=False
+)
+
 class JobService:
     """Service for background job management (Single Responsibility Principle)"""
     
     def __init__(self):
-        self.redis_conn = Redis(
-            host=config.REDIS_HOST,
-            port=config.REDIS_PORT,
-            db=config.REDIS_DB
-        )
+        # Use connection pool instead of direct connection
+        self.redis_conn = Redis(connection_pool=redis_pool)
         self.queue = Queue(connection=self.redis_conn)
     
     async def create_job(self, db, campaign_id: str, total_tasks: int) -> Job:
