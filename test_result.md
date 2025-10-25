@@ -307,6 +307,12 @@ backend:
       - working: true
         agent: "testing"
         comment: "✅ RE-TESTED (Review Request): Gmail integration endpoints confirmed working. GET /api/gmail/accounts returns empty list initially (correct). GET /api/gmail/auth-url returns valid Google OAuth URL with state parameter. Endpoints ready for OAuth flow."
+      - working: true
+        agent: "main"
+        comment: "✅ REDIRECT URI FIX (2025-10-25): Fixed redirect_uri_mismatch error by updating CORS_ORIGINS to https://api-redirect-fix.preview.emergentagent.com. Gmail OAuth now sends correct redirect URI."
+      - working: true
+        agent: "main"
+        comment: "✅ CALLBACK POPUP FIX (2025-10-25): Fixed callback endpoint to return HTML response instead of JSON. Popup now closes automatically after successful connection. Added success/error HTML pages with auto-close. Account connection confirmed working (patricias.williss@gmail.com successfully connected)."
   
   - task: "Gmail Draft Creation API"
     implemented: true
