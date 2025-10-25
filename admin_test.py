@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 class AdminEndpointTester:
     def __init__(self):
         # Get backend URL from frontend .env
-        self.base_url = "https://app-sync-reboot.preview.emergentagent.com"
+        self.base_url = "https://login-flow-audit.preview.emergentagent.com"
         try:
             with open('/app/frontend/.env', 'r') as f:
                 for line in f:
