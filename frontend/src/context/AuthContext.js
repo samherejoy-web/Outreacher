@@ -79,6 +79,11 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Helper function for OTP-based registration to set token
+  const setToken = (token) => {
+    localStorage.setItem('token', token);
+  };
+
   const value = {
     user,
     loading,
