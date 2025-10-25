@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 class FocusedTester:
     def __init__(self):
-        self.base_url = "https://register-otp-fix.preview.emergentagent.com"
+        self.base_url = "https://api-redirect-fix.preview.emergentagent.com"
         self.api_url = f"{self.base_url}/api"
         self.session = None
         self.auth_token = None
