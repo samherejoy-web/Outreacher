@@ -2082,8 +2082,8 @@ async def main():
     """Main test function"""
     tester = OutreachHubTester()
     
-    # Run the OTP authentication tests as requested in the review
-    await tester.run_otp_authentication_tests()
+    # Run comprehensive tests including OTP authentication
+    await tester.run_all_tests()
 
 
 if __name__ == "__main__":
