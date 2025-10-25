@@ -118,6 +118,41 @@ class OTPService:
         logger.info(f"OTP verified for {email} (purpose: {purpose})")
         return True, otp_doc.get("user_data")
     
+    async def check_verified_otp(self, email: str, otp: str, purpose: str) -> tuple[bool, Optional[Dict]]:
+        """
+        Check if OTP is already verified (for two-step flows like password reset)
+        
+        Args:
+            email: Email address
+            otp: OTP to check
+            purpose: Purpose of OTP
+            
+        Returns:
+            tuple: (is_valid, user_data)
+        """
+        collection = self.get_collection()
+        
+        # Check for verified OTP
+        otp_doc = await collection.find_one({
+            "email": email.lower(),
+            "otp": otp,
+            "purpose": purpose,
+            "verified": True
+        })
+        
+        if not otp_doc:
+            logger.warning(f"No verified OTP found for {email}")
+            return False, None
+        
+        # Check if expired
+        if datetime.utcnow() > otp_doc["expires_at"]:
+            logger.warning(f"Expired verified OTP for {email}")
+            await collection.delete_one({"_id": otp_doc["_id"]})
+            return False, None
+        
+        logger.info(f"Verified OTP checked for {email} (purpose: {purpose})")
+        return True, otp_doc.get("user_data")
+    
     async def delete_otp(self, email: str, purpose: str):
         """Delete OTP after successful use"""
         collection = self.get_collection()
