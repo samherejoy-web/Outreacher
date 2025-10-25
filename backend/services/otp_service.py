@@ -92,6 +92,19 @@ class OTPService:
         """
         collection = self.get_collection()
         
+        # Debug logging
+        logger.info(f"Attempting to verify OTP for {email} (purpose: {purpose})")
+        
+        # Check all OTPs for this email/purpose for debugging
+        all_otps = await collection.find({
+            "email": email.lower(),
+            "purpose": purpose
+        }).to_list(length=10)
+        
+        logger.info(f"Found {len(all_otps)} OTP(s) for {email} with purpose {purpose}")
+        for otp_entry in all_otps:
+            logger.info(f"  OTP: {otp_entry.get('otp')[:2]}**, verified: {otp_entry.get('verified')}, expires_at: {otp_entry.get('expires_at')}")
+        
         otp_doc = await collection.find_one({
             "email": email.lower(),
             "otp": otp,
@@ -100,12 +113,12 @@ class OTPService:
         })
         
         if not otp_doc:
-            logger.warning(f"Invalid OTP attempt for {email}")
+            logger.warning(f"Invalid OTP attempt for {email} - OTP not found or already verified")
             return False, None
         
         # Check if expired
         if datetime.utcnow() > otp_doc["expires_at"]:
-            logger.warning(f"Expired OTP for {email}")
+            logger.warning(f"Expired OTP for {email} - Current time: {datetime.utcnow()}, Expires at: {otp_doc['expires_at']}")
             await collection.delete_one({"_id": otp_doc["_id"]})
             return False, None
         
@@ -115,7 +128,7 @@ class OTPService:
             {"$set": {"verified": True, "verified_at": datetime.utcnow()}}
         )
         
-        logger.info(f"OTP verified for {email} (purpose: {purpose})")
+        logger.info(f"OTP verified successfully for {email} (purpose: {purpose})")
         return True, otp_doc.get("user_data")
     
     async def check_verified_otp(self, email: str, otp: str, purpose: str) -> tuple[bool, Optional[Dict]]:
