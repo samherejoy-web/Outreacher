@@ -1925,14 +1925,51 @@ Content-Type: text/csv\r
         # Print summary
         self.print_test_summary()
 
+    async def run_otp_authentication_tests(self):
+        """Run OTP authentication tests as requested in review"""
+        logger.info("🔥 PRIORITY: OTP Authentication Testing (Bug Fix Focus)")
+        logger.info(f"Backend URL: {self.api_url}")
+        
+        await self.setup_session()
+        await self.setup_mongo_connection()
+        
+        try:
+            # PRIORITY TEST: Comprehensive OTP Flows
+            logger.info("\n🎯 TESTING COMPREHENSIVE OTP FLOWS...")
+            await self.test_otp_flows_comprehensive()
+            
+            # Additional OTP Bug Fix Test
+            logger.info("\n🔧 TESTING SPECIFIC BUG FIX...")
+            await self.test_otp_password_reset_bug_fix()
+            
+            # Basic Authentication (for comparison)
+            logger.info("\n📝 Testing Basic Authentication...")
+            await self.test_user_registration()
+            await self.test_user_login()
+            await self.test_get_current_user()
+            
+        finally:
+            await self.cleanup_session()
+            if self.mongo_client:
+                self.mongo_client.close()
+        
+        # Print summary
+        self.print_test_summary()
+
     async def run_all_tests(self):
         """Run all backend tests"""
         logger.info("🚀 Starting OutreachHub Backend API Tests")
         logger.info(f"Backend URL: {self.api_url}")
         
         await self.setup_session()
+        await self.setup_mongo_connection()
         
         try:
+            # PRIORITY: OTP Authentication Flows (Review Request Focus)
+            logger.info("\n🔥 PRIORITY: Testing OTP Authentication Flows (Bug Fix Focus)...")
+            await self.test_otp_flows_comprehensive()
+            await self.test_otp_password_reset_bug_fix()
+            
             # Test 1: Authentication Flow
             logger.info("\n📝 Testing Authentication Flow...")
             await self.test_user_registration()
@@ -2000,6 +2037,8 @@ Content-Type: text/csv\r
             
         finally:
             await self.cleanup_session()
+            if self.mongo_client:
+                self.mongo_client.close()
         
         # Print summary
         self.print_test_summary()
