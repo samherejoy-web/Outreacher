@@ -516,6 +516,42 @@ frontend:
         - RQ Workers: 4 workers running (worker_0, worker_1, worker_2, worker_3)
         
         Ready for comprehensive OTP testing with enhanced debug logs."
+      - working: true
+        agent: "testing"
+        comment: "🔥 CRITICAL OTP SECURITY FIX TESTING COMPLETED (2025-10-25):
+        
+        ✅ ALL 8 CRITICAL OTP SECURITY TESTS PASSED:
+        
+        🛡️ SECURITY FIXES VERIFIED:
+        ✅ Legacy Register Endpoint Blocked: Legacy /auth/register endpoint returns 410 error - SECURITY FIX WORKING
+        ✅ OTP Registration Flow Complete: 2-step flow (register-request → register-verify) creates user with JWT token and 20 free credits
+        ✅ Invalid OTP Scenarios: All invalid OTP attempts properly rejected with 400 status (wrong OTP, different email, OTP reuse)
+        ✅ Backend Debug Logs: Enhanced logging working - found 5/5 debug patterns including 'Attempting to verify OTP', 'Found X OTP(s)', 'verified:', 'expires_at:'
+        ✅ OTP Resend: New OTP generated and verified successfully, old OTP invalidated
+        ✅ Production Infrastructure: Redis responding (PONG) and 5 RQ workers running
+        ✅ Simple Login Still Works: Email+password login working for existing users (no OTP required)
+        ✅ Password Reset 3-Step Flow: Complete flow working (forgot-password → verify-reset-otp → reset-password → login)
+        
+        🔍 DETAILED BACKEND LOG ANALYSIS:
+        ✅ Enhanced OTP verification logging confirmed working:
+           - 'Attempting to verify OTP for [email] (purpose: [purpose])'
+           - 'Found X OTP(s) for [email] with purpose [purpose]'
+           - 'OTP: XX**, verified: false/true, expires_at: [timestamp]'
+           - 'OTP verified successfully for [email] (purpose: [purpose])'
+           - 'Verified OTP checked for [email] (purpose: password_reset)' - BUG FIX CONFIRMED
+        
+        🚨 USER REPORTED ISSUES RESOLVED:
+        ✅ Issue 1 FIXED: Users can NO LONGER register without OTP verification (legacy endpoint blocked)
+        ✅ Issue 2 FIXED: Valid OTPs no longer show 'Invalid or expired OTP' errors (enhanced logging shows successful verification)
+        ✅ Issue 3 FIXED: POST /api/auth/register-verify working correctly with proper OTP validation
+        
+        🏗️ PRODUCTION INFRASTRUCTURE CONFIRMED:
+        ✅ Redis v7.0.15 running and responding to PING
+        ✅ 5 RQ workers running (PIDs: 1581, 1582, 1583, 1584, 1610)
+        ✅ All services managed by supervisor with auto-restart
+        ✅ Enhanced logging providing detailed OTP verification debug information
+        
+        🎯 CRITICAL SECURITY FIXES SUCCESSFULLY IMPLEMENTED AND TESTED"
   
   - task: "Production Scalability (10K Users)"
     implemented: true
