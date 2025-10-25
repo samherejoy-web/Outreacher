@@ -83,8 +83,10 @@ export const AuthProvider = ({ children }) => {
     user,
     loading,
     login,
-    register,
+    // register, // DEPRECATED: Use OTP-based registration in Register.js
     logout,
+    setUser,
+    setToken,
     refreshUser,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',
