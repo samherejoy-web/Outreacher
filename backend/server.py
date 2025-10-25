@@ -67,26 +67,15 @@ async def get_current_admin_user(current_user: User = Depends(get_current_user))
 
 # ==================== AUTH ENDPOINTS ====================
 
-@api_router.post("/auth/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-async def register(user_data: UserCreate):
-    """Register a new user"""
-    db_instance = database.get_db()
-    
-    # Check if user already exists
-    existing_user = await AuthService.get_user_by_email(db_instance, user_data.email)
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Email already registered")
-    
-    # Create user
-    user = await AuthService.create_user(db_instance, user_data)
-    
-    # Create access token
-    access_token = AuthService.create_access_token(data={"sub": user.id})
-    
-    return Token(
-        access_token=access_token,
-        user=UserResponse(**user.model_dump())
-    )
+# DEPRECATED: Legacy registration endpoint disabled - Use OTP-based registration instead
+# Users must use /auth/register-request and /auth/register-verify for secure registration
+# @api_router.post("/auth/register", response_model=Token, status_code=status.HTTP_201_CREATED)
+# async def register(user_data: UserCreate):
+#     """Register a new user - DEPRECATED: Use OTP-based registration"""
+#     raise HTTPException(
+#         status_code=410, 
+#         detail="This registration endpoint is deprecated. Please use OTP-based registration via /auth/register-request"
+#     )
 
 @api_router.post("/auth/login", response_model=Token)
 async def login(login_data: UserLogin):
